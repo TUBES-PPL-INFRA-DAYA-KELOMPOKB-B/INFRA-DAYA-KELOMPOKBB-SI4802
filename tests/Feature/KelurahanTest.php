@@ -311,6 +311,26 @@ class KelurahanTest extends TestCase
     }
 
     /**
+     * TC02-16 [Exception]: Mutasi Update/Delete terhadap ID kelurahan tidak ada (KEL_X) menghasilkan 404.
+     */
+    public function test_tc02_16_mutasi_target_id_tidak_ada_menghasilkan_404(): void
+    {
+        $targetIdTidakAda = 999999;
+
+        // PUT terhadap ID 999999
+        $resPut = $this->actingAs($this->admin)->put(route('admin.kelurahan.update', $targetIdTidakAda), [
+            'kecamatan_id' => $this->kecamatan->id,
+            'kode_kelurahan' => '3273999999',
+            'nama_kelurahan' => 'Kelurahan Fiktif',
+        ]);
+        $resPut->assertNotFound();
+
+        // DELETE terhadap ID 999999
+        $resDelete = $this->actingAs($this->admin)->delete(route('admin.kelurahan.destroy', $targetIdTidakAda));
+        $resDelete->assertNotFound();
+    }
+
+    /**
      * AC Bagian 12: Seeder menghasilkan 151 kelurahan.
      */
     public function test_seeder_creates_151_kelurahan(): void
