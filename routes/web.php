@@ -185,7 +185,7 @@ Route::middleware('auth')->group(function () {
             // Route::get('/surat-tugas/{id}/pdf', [SuratTugasController::class, 'pdf'])->name('surat-tugas.pdf');
             // Route::get('/surat-tugas/{id}/cetak', [SuratTugasController::class, 'cetak'])->name('surat-tugas.cetak');
 
-            // Fase 11: Rekapitulasi Data & Ekspor
+            // Fase 11 & PBI-37: Rekap Laporan Periodik & Ekspor
             Route::get('/rekap', [RekapController::class, 'index'])
                 ->name('rekap.index');
 
@@ -194,6 +194,9 @@ Route::middleware('auth')->group(function () {
 
             Route::get('/rekap/pdf', [RekapController::class, 'exportPdf'])
                 ->name('rekap.pdf');
+
+            Route::get('/rekap/{id}', [RekapController::class, 'show'])
+                ->name('rekap.show');
         });
 
     // Route Petugas Lapangan (PBI-19, PBI-20, PBI-21)
@@ -247,6 +250,9 @@ Route::middleware('auth')->group(function () {
 
             Route::get('/rekap/pdf', [RekapController::class, 'exportPdf'])
                 ->name('rekap.pdf');
+
+            Route::get('/rekap/{id}', [RekapController::class, 'show'])
+                ->name('rekap.show');
         });
 });
 
