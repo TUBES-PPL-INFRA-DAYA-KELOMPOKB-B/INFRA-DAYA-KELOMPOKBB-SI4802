@@ -5,12 +5,15 @@ namespace App\Http\Controllers\Warga;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Warga\LaporanKerusakanRequest;
 use App\Models\LaporanKerusakan;
+use App\Models\User;
 use App\Services\KategoriService;
 use App\Services\LaporanService;
 use App\Services\WilayahService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class LaporanController extends Controller
@@ -31,6 +34,8 @@ class LaporanController extends Controller
 
     public function pilihWilayah(Request $request): View
     {
+        $this->ensureGuestOrWarga();
+
         $kecamatanList = $this->wilayahService->getAllKecamatan();
         $selectedKecamatanId = $request->query('kecamatan_id');
         $selectedKelurahanId = $request->query('kelurahan_id');
@@ -40,6 +45,8 @@ class LaporanController extends Controller
 
     public function create(Request $request): View
     {
+        $this->ensureGuestOrWarga();
+
         $kecamatanList = $this->wilayahService->getAllKecamatan();
         $kategoriList = $this->kategoriService->getAllKategori();
         $selectedKecamatanId = $request->query('kecamatan_id');

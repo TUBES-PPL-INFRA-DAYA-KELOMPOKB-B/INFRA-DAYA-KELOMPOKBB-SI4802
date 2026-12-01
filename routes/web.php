@@ -46,20 +46,24 @@ Route::get('/dashboard', [DashboardController::class, 'index'])
 // API Endpoint Publik / Web
 Route::get('/api/wilayah/kecamatan/{id}/kelurahan', [WilayahController::class, 'kelurahanByKecamatan'])->name('api.wilayah.kelurahan');
 
+// Pelaporan Kerusakan Warga (Terbuka untuk Publik/Guest tanpa login maupun Warga terotentikasi)
+Route::prefix('warga')->name('warga.')->group(function () {
+    Route::get('/pilih-wilayah', [LaporanController::class, 'pilihWilayah'])->name('laporan.pilih-wilayah');
+    Route::get('/lapor', [LaporanController::class, 'create'])->name('laporan.create');
+    Route::post('/lapor', [LaporanController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('laporan.store');
+});
+
 // Profil Pengguna
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
-    // Route Warga
+    // Route Warga Terotentikasi (Riwayat, Edit, Pembatalan, Umpan Balik)
     Route::middleware('role:warga')->prefix('warga')->name('warga.')->group(function () {
-        Route::get('/pilih-wilayah', [LaporanController::class, 'pilihWilayah'])->name('laporan.pilih-wilayah');
         Route::get('/laporan-saya', [LaporanController::class, 'index'])->name('laporan.saya');
-        Route::get('/lapor', [LaporanController::class, 'create'])->name('laporan.create');
-        Route::post('/lapor', [LaporanController::class, 'store'])
-            ->middleware('throttle:10,1')
-            ->name('laporan.store');
         Route::get('/laporan/{laporan}', [LaporanController::class, 'show'])->name('laporan.show');
         Route::get('/laporan/{laporan}/edit', [LaporanController::class, 'edit'])->name('laporan.edit');
         Route::put('/laporan/{laporan}', [LaporanController::class, 'update'])->name('laporan.update');

@@ -6,6 +6,7 @@ use Facebook\WebDriver\Chrome\ChromeOptions;
 use Facebook\WebDriver\Remote\DesiredCapabilities;
 use Facebook\WebDriver\Remote\RemoteWebDriver;
 use Illuminate\Support\Collection;
+use Laravel\Dusk\Browser;
 use Laravel\Dusk\TestCase as BaseTestCase;
 use PHPUnit\Framework\Attributes\BeforeClass;
 
@@ -29,13 +30,92 @@ abstract class DuskTestCase extends BaseTestCase
         }
     }
 
+    public static function stopChromeDriver(): void
+    {
+        // Jangan matikan ChromeDriver antar test class agar koneksi port 9515 di Windows selalu stabil
+    }
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Browser::$supportsRemoteLogs = [];
+
+        if (! Browser::hasMacro('visualLogin')) {
+            Browser::macro('visualLogin', function ($user, string $password = 'password') {
+                /** @var Browser $this */
+                return $this->visit('/login')
+                    ->pause(600)
+                    ->typeSlowly('email', is_string($user) ? $user : $user->email, 100)
+                    ->pause(400)
+                    ->typeSlowly('password', $password, 100)
+                    ->pause(500)
+                    ->click('button[type="submit"]')
+                    ->pause(1200);
+            });
+        }
+    }
+
+    /**
+     * Override runDatabaseMigrations dari trait DatabaseMigrations.
+     * Kita TIDAK mendaftarkan migrate:rollback di akhir test agar seluruh tabel
+     * (termasuk sessions, users, kecamatan, kelurahan) tidak terhapus saat test selesai,
+     * sehingga aplikasi web di http://127.0.0.1:8000 tidak mengalami error "Table sessions doesn't exist".
+     */
+    public function runDatabaseMigrations()
+    {
+        try {
+            if (\App\Models\Kecamatan::count() < 30) {
+                $this->artisan('migrate');
+                $this->seed(\Database\Seeders\DatabaseSeeder::class);
+            }
+        } catch (\Throwable $e) {
+            $this->artisan('migrate');
+            $this->seed(\Database\Seeders\DatabaseSeeder::class);
+        }
+    }
+
+    /**
+     * Buat instance browser baru menggunakan VisualBrowser agar seluruh pengetikan,
+     * pemilihan dropdown, klik tombol, dan navigasi berjalan perlahan secara otomatis.
+     *
+     * @param  \Facebook\WebDriver\Remote\RemoteWebDriver  $driver
+     * @return \Laravel\Dusk\Browser
+     */
+    protected function newBrowser($driver)
+    {
+        return new VisualBrowser($driver);
+    }
+
+    /**
+     * Pastikan browser selalu tampil dalam mode maximized.
+     */
+    protected function shouldStartMaximized(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Tentukan apakah headless dinonaktifkan.
+     * Default: SELALU NONAKTIFKAN HEADLESS (return true) agar browser Chrome selalu terbuka kasat mata.
+     */
+    protected function hasHeadlessDisabled(): bool
+    {
+        // Hanya aktifkan headless jika env DUSK_HEADLESS=true secara eksplisit di-set
+        if (env('DUSK_HEADLESS', false) === true || (isset($_ENV['DUSK_HEADLESS']) && $_ENV['DUSK_HEADLESS'] === 'true')) {
+            return false;
+        }
+
+        return true;
+    }
+
     /**
      * Create the RemoteWebDriver instance.
      */
     protected function driver(): RemoteWebDriver
     {
         $options = (new ChromeOptions)->addArguments(collect([
-            $this->shouldStartMaximized() ? '--start-maximized' : '--window-size=1920,1080',
+            '--start-maximized',
             '--disable-search-engine-choice-screen',
             '--disable-smooth-scrolling',
             '--no-sandbox',
@@ -54,7 +134,7 @@ abstract class DuskTestCase extends BaseTestCase
         }
 
         return RemoteWebDriver::create(
-            $_ENV['DUSK_DRIVER_URL'] ?? env('DUSK_DRIVER_URL') ?? 'http://localhost:9515',
+            $_ENV['DUSK_DRIVER_URL'] ?? env('DUSK_DRIVER_URL') ?? 'http://127.0.0.1:9515',
             DesiredCapabilities::chrome()->setCapability(
                 ChromeOptions::CAPABILITY, $options
             )
