@@ -102,6 +102,7 @@
                             <label for="kecamatan_select" class="block text-sm font-semibold text-slate-700 mb-1.5">Pilih Kecamatan <span class="text-rose-500">*</span></label>
                             <select
                                 id="kecamatan_select"
+                                required
                                 class="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm transition-all focus:ring-2 focus:ring-[#0E7C86] focus:border-transparent"
                             >
                                 <option value="">Pilih Kecamatan Kota Bandung</option>
@@ -119,7 +120,8 @@
                                 name="kelurahan_id"
                                 id="kelurahan_id"
                                 required
-                                class="w-full px-4 py-2.5 border rounded-xl text-sm transition-all focus:ring-2 focus:ring-[#0E7C86] focus:border-transparent @error('kelurahan_id') border-rose-300 bg-rose-50/30 @else border-slate-300 @enderror"
+                                {{ empty(old('kecamatan_id', $selectedKecamatanId ?? '')) ? 'disabled' : '' }}
+                                class="w-full px-4 py-2.5 border rounded-xl text-sm transition-all focus:ring-2 focus:ring-[#0E7C86] focus:border-transparent disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed @error('kelurahan_id') border-rose-300 bg-rose-50/30 @else border-slate-300 @enderror"
                             >
                                 <option value="">-- Pilih Kecamatan Terlebih Dahulu --</option>
                             </select>
@@ -303,9 +305,11 @@
 
                     if (!kecId) {
                         kelSelect.innerHTML = '<option value="">-- Pilih Kecamatan Terlebih Dahulu --</option>';
+                        kelSelect.disabled = true;
                         return;
                     }
 
+                    kelSelect.disabled = true;
                     fetch(`/api/wilayah/kecamatan/${kecId}/kelurahan`)
                         .then(res => res.json())
                         .then(res => {
@@ -318,10 +322,38 @@
                                     kelSelect.appendChild(opt);
                                 });
                             }
+                            kelSelect.disabled = false;
                         })
                         .catch(() => {
                             kelSelect.innerHTML = '<option value="">Gagal memuat kelurahan</option>';
+                            kelSelect.disabled = false;
                         });
+                });
+            }
+            // Koordinat pusat kelurahan populer di Kota Bandung (TC08-02)
+            const kelurahanCenterMap = {
+                'Braga': [-6.91746400, 107.60981000],
+                'Dago': [-6.88540000, 107.61360000],
+                'Sekeloa': [-6.89200000, 107.61700000],
+                'Lebakgede': [-6.88900000, 107.61200000],
+                'Cipadung': [-6.92400000, 107.71200000],
+                'Merdeka': [-6.91300000, 107.61000000],
+                'Babakan Ciamis': [-6.91500000, 107.60500000],
+                'Kebon Pisang': [-6.92000000, 107.61500000],
+            };
+
+            if (kelSelect) {
+                kelSelect.addEventListener('change', function() {
+                    const selectedOpt = this.options[this.selectedIndex];
+                    const namaKel = selectedOpt ? selectedOpt.textContent.trim() : '';
+                    if (kelurahanCenterMap[namaKel]) {
+                        const coords = kelurahanCenterMap[namaKel];
+                        if (map && marker) {
+                            map.panTo(coords, { animate: true, duration: 1.0 });
+                            marker.setLatLng(coords);
+                            updateCoordinates(coords[0], coords[1]);
+                        }
+                    }
                 });
             }
         });
@@ -378,12 +410,18 @@
                 navigator.geolocation.getCurrentPosition(function(pos) {
                     const lat = pos.coords.latitude;
                     const lng = pos.coords.longitude;
-                    map.setView([lat, lng], 16);
-                    marker.setLatLng([lat, lng]);
-                    updateCoordinates(lat, lng);
-                    konfirmasiTitik();
+                    if (map && marker) {
+                        map.panTo([lat, lng], { animate: true });
+                        marker.setLatLng([lat, lng]);
+                        updateCoordinates(lat, lng);
+                        konfirmasiTitik();
+                    }
                 }, function(err) {
-                    alert('Gagal mendeteksi lokasi GPS perangkat Anda. Anda tetap dapat menggeser pin marker merah pada peta secara manual.');
+                    if (err.code === err.PERMISSION_DENIED) {
+                        alert('Izin lokasi tidak diberikan. Peta tetap aktif untuk digeser manual.');
+                    } else {
+                        alert('Gagal mendeteksi lokasi GPS perangkat Anda. Peta tetap aktif untuk digeser manual.');
+                    }
                 }, {
                     enableHighAccuracy: true,
                     timeout: 5000,

@@ -52,8 +52,19 @@
 
                     @auth
                         @if (auth()->user()->isWarga())
+                            @php
+                                $navUnreadNotifCount = \App\Models\Notifikasi::forUser((int) auth()->id())->unread()->count();
+                            @endphp
                             <a href="{{ route('warga.laporan.saya', [], false) }}" class="px-4 py-2 rounded-lg transition-all {{ request()->routeIs('warga.laporan.*') ? 'text-white bg-white/10 font-bold shadow-xs' : 'text-slate-300 hover:text-white hover:bg-white/5' }}">
                                 Laporan Saya
+                            </a>
+                            <a href="{{ route('warga.notifikasi.index', [], false) }}" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg transition-all {{ request()->routeIs('warga.notifikasi.*') ? 'text-white bg-white/10 font-bold shadow-xs' : 'text-slate-300 hover:text-white hover:bg-white/5' }}">
+                                <span>Notifikasi</span>
+                                @if ($navUnreadNotifCount > 0)
+                                    <span class="inline-flex items-center justify-center px-1.5 py-0.5 text-[10px] font-bold leading-none rounded-full bg-amber-400 text-slate-950">
+                                        {{ $navUnreadNotifCount }}
+                                    </span>
+                                @endif
                             </a>
                         @else
                             <a href="{{ route('dashboard') }}" class="px-4 py-2 rounded-lg transition-all {{ request()->routeIs('dashboard', 'pimpinan.dashboard') ? 'text-white bg-white/10 font-bold shadow-xs' : 'text-slate-300 hover:text-white hover:bg-white/5' }}">
@@ -128,7 +139,10 @@
             <a href="{{ route('peta.publik', [], false) }}" class="block px-3 py-2 rounded-lg text-sm font-semibold text-slate-200 hover:bg-white/10">Peta Publik</a>
             <a href="{{ route('tracking.publik', [], false) }}" class="block px-3 py-2 rounded-lg text-sm font-semibold text-slate-200 hover:bg-white/10">Lacak Tiket</a>
             @auth
-                <a href="{{ route('warga.laporan.saya', [], false) }}" class="block px-3 py-2 rounded-lg text-sm font-semibold text-slate-200 hover:bg-white/10">Laporan Saya</a>
+                @if (auth()->user()->isWarga())
+                    <a href="{{ route('warga.laporan.saya', [], false) }}" class="block px-3 py-2 rounded-lg text-sm font-semibold text-slate-200 hover:bg-white/10">Laporan Saya</a>
+                    <a href="{{ route('warga.notifikasi.index', [], false) }}" class="block px-3 py-2 rounded-lg text-sm font-semibold text-slate-200 hover:bg-white/10">Notifikasi</a>
+                @endif
                 <a href="{{ route('profile.edit') }}" class="block px-3 py-2 rounded-lg text-sm font-semibold text-slate-200 hover:bg-white/10">Profil</a>
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf

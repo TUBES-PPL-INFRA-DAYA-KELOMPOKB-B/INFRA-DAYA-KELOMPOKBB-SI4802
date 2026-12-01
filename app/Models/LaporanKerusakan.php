@@ -31,6 +31,7 @@ class LaporanKerusakan extends Model
         'alasan_pembatalan',
         'catatan_perbaikan',
         'selesai_at',
+        'created_at',
     ];
 
     protected function casts(): array
@@ -50,6 +51,18 @@ class LaporanKerusakan extends Model
     public function kelurahan(): BelongsTo
     {
         return $this->belongsTo(Kelurahan::class, 'kelurahan_id');
+    }
+
+    public function kecamatan(): \Illuminate\Database\Eloquent\Relations\HasOneThrough
+    {
+        return $this->hasOneThrough(
+            Kecamatan::class,
+            Kelurahan::class,
+            'id',
+            'id',
+            'kelurahan_id',
+            'kecamatan_id'
+        );
     }
 
     public function kategori(): BelongsTo
@@ -72,49 +85,11 @@ class LaporanKerusakan extends Model
         return $this->hasOne(UmpanBalik::class, 'laporan_id');
     }
 
-    public function upvotes(): HasMany
+    public function komentarLaporan(): HasMany
     {
-        return $this->hasMany(Upvote::class, 'laporan_id');
-    }
-
-    public function kandidatDuplikat(): HasMany
-    {
-        return $this->hasMany(DuplikatLaporan::class, 'laporan_id')->orderByDesc('nilai_kemiripan');
-    }
-
-    public function terindikasiDuplikatOleh(): HasMany
-    {
-        return $this->hasMany(DuplikatLaporan::class, 'kandidat_laporan_id');
-    }
-
-    /**
-     * Memeriksa apakah warga tertentu sudah memberikan upvote pada laporan ini.
-     */
-    public function isUpvotedBy(?User $user): bool
-    {
-        if (! $user) {
-            return false;
-        }
-
-        if (isset($this->attributes['user_has_upvoted'])) {
-            return (bool) $this->attributes['user_has_upvoted'];
-        }
-
-        if ($this->relationLoaded('upvotes')) {
-            return $this->upvotes->contains('warga_id', $user->id);
-        }
-
-        return $this->upvotes()->where('warga_id', $user->id)->exists();
-    }
-
-    /**
-     * Memeriksa apakah status laporan saat ini diizinkan menerima upvote.
-     */
-    public function canReceiveUpvote(): bool
-    {
-        $allowedStatuses = config('infradaya.upvote.allowed_statuses', ['menunggu_verifikasi', 'diproses']);
-
-        return in_array($this->status, $allowedStatuses, true);
+        return $this->hasMany(KomentarLaporan::class, 'laporan_id')
+            ->orderBy('created_at', 'asc')
+            ->orderBy('id', 'asc');
     }
 
     /**

@@ -61,11 +61,19 @@ class KelurahanController extends Controller
 
     public function update(KelurahanRequest $request, int $id): RedirectResponse
     {
-        $this->wilayahService->updateKelurahan($id, $request->validated());
+        try {
+            $this->wilayahService->updateKelurahan($id, $request->validated());
 
-        return redirect()
-            ->route('admin.kelurahan.index')
-            ->with('success', 'Data kelurahan berhasil diperbarui.');
+            return redirect()
+                ->route('admin.kelurahan.index')
+                ->with('success', 'Data kelurahan berhasil diperbarui.');
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            abort(404);
+        } catch (\Throwable $e) {
+            return redirect()
+                ->route('admin.kelurahan.index')
+                ->with('error', 'Gagal memperbarui data kelurahan: ' . $e->getMessage());
+        }
     }
 
     public function destroy(int $id): RedirectResponse
@@ -76,10 +84,16 @@ class KelurahanController extends Controller
             return redirect()
                 ->route('admin.kelurahan.index')
                 ->with('success', 'Data kelurahan berhasil dihapus.');
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            abort(404);
         } catch (\RuntimeException $e) {
             return redirect()
                 ->route('admin.kelurahan.index')
                 ->with('error', $e->getMessage());
+        } catch (\Throwable $e) {
+            return redirect()
+                ->route('admin.kelurahan.index')
+                ->with('error', 'Gagal menghapus kelurahan: ' . $e->getMessage());
         }
     }
 }

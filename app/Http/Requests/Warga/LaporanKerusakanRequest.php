@@ -2,13 +2,19 @@
 
 namespace App\Http\Requests\Warga;
 
+use App\Models\Kelurahan;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class LaporanKerusakanRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return auth()->check() && auth()->user()->isWarga();
+        if ($this->isMethod('PUT') || $this->isMethod('PATCH')) {
+            return auth()->check() && auth()->user()->isWarga();
+        }
+
+        return ! auth()->check() || auth()->user()->isWarga();
     }
 
     /**
@@ -58,7 +64,7 @@ class LaporanKerusakanRequest extends FormRequest
         return [
             'judul' => ['required', 'string', 'max:150'],
             'kategori_id' => ['required', 'exists:kategori_infrastruktur,id'],
-            'kelurahan_id' => ['nullable', 'exists:kelurahan,id'],
+            'kelurahan_id' => ['required', 'exists:kelurahan,id'],
             'deskripsi_kondisi' => ['required', 'string', 'max:2000'],
             'patokan_lokasi' => ['nullable', 'string', 'max:255'],
             'latitude' => ['required', 'numeric', 'between:-7.05000000,-6.80000000'],
@@ -83,10 +89,10 @@ class LaporanKerusakanRequest extends FormRequest
             'kelurahan_id.exists' => 'Kelurahan yang dipilih tidak valid.',
             'deskripsi_kondisi.required' => 'Deskripsi kondisi kerusakan wajib diisi.',
             'deskripsi_kondisi.max' => 'Deskripsi maksimal 2000 karakter.',
-            'latitude.required' => 'Titik koordinat latitude wajib ditentukan pada peta.',
+            'latitude.required' => 'Titik koordinat pada peta wajib ditentukan.',
             'latitude.numeric' => 'Format koordinat latitude harus berupa desimal numerik valid.',
             'latitude.between' => 'Koordinat berada di luar rentang administratif Kota Bandung.',
-            'longitude.required' => 'Titik koordinat longitude wajib ditentukan pada peta.',
+            'longitude.required' => 'Titik koordinat pada peta wajib ditentukan.',
             'longitude.numeric' => 'Format koordinat longitude harus berupa desimal numerik valid.',
             'longitude.between' => 'Koordinat berada di luar rentang administratif Kota Bandung.',
             'foto_bukti_sebelum.required' => 'Foto bukti kondisi kerusakan wajib diunggah.',
@@ -94,5 +100,17 @@ class LaporanKerusakanRequest extends FormRequest
             'foto_bukti_sebelum.mimes' => 'Format foto harus berupa JPG, JPEG, atau PNG.',
             'foto_bukti_sebelum.max' => 'Ukuran foto maksimal 5MB.',
         ];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator) {
+            if ($this->filled('kecamatan_id') && $this->filled('kelurahan_id')) {
+                $kelurahan = Kelurahan::find($this->input('kelurahan_id'));
+                if ($kelurahan && (int) $kelurahan->kecamatan_id !== (int) $this->input('kecamatan_id')) {
+                    $validator->errors()->add('kelurahan_id', 'Kelurahan tidak sesuai dengan kecamatan.');
+                }
+            }
+        });
     }
 }

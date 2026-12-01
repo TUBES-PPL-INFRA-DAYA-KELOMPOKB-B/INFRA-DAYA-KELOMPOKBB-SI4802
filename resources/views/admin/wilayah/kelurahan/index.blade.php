@@ -1,4 +1,4 @@
-<x-admin-layout title="Kelola Data Kelurahan" header="Kelola data kelurahan">
+<x-admin-layout title="Kelola Data Kelurahan" header="Kelola Data Kelurahan">
     <div class="space-y-4">
         <!-- Top Title & Subtitle Section -->
         <div>
@@ -6,11 +6,29 @@
                 SPRINT 1 / PBI 02 / ADMIN
             </div>
             <h1 class="text-2xl font-bold text-slate-900 tracking-tight">
-                Kelola data kelurahan
+                Kelola Data Kelurahan
             </h1>
             <p class="text-sm text-slate-500 mt-1">
                 Kelurahan selalu terkait dengan satu kecamatan induk.
             </p>
+        </div>
+
+        <!-- Tab Navigasi Wilayah: Kecamatan & Kelurahan -->
+        <div class="flex items-center gap-2 border-b border-slate-200/80 pb-3">
+            <a
+                href="{{ route('admin.kecamatan.index') }}"
+                class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all {{ request()->routeIs('admin.kecamatan.*') ? 'bg-blue-600 text-white shadow-xs shadow-blue-600/30' : 'bg-white text-slate-600 hover:text-blue-600 hover:bg-slate-50 border border-slate-200' }}"
+            >
+                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+                <span>Data Kecamatan</span>
+            </a>
+            <a
+                href="{{ route('admin.kelurahan.index') }}"
+                class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all {{ request()->routeIs('admin.kelurahan.*') ? 'bg-blue-600 text-white shadow-xs shadow-blue-600/30' : 'bg-white text-slate-600 hover:text-blue-600 hover:bg-slate-50 border border-slate-200' }}"
+            >
+                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                <span>Data Kelurahan</span>
+            </a>
         </div>
 
         <!-- Two Columns Grid -->
@@ -195,7 +213,7 @@
                             dusk="submit-btn"
                             class="w-full sm:w-auto px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors"
                         >
-                            Simpan kelurahan
+                            Simpan Kelurahan
                         </button>
                     </div>
                 </form>
@@ -204,24 +222,26 @@
                 @if ($editingKelurahan)
                     <div class="pt-4 border-t border-slate-100 space-y-3">
                         <div class="rounded-xl bg-rose-50 border border-rose-100 p-3.5 text-xs text-rose-700 font-medium leading-relaxed">
-                            Konfirmasi hapus: kelurahan dengan laporan terkait tidak dapat dihapus.
+                            <div class="font-bold text-rose-800 mb-1">Konfirmasi Hapus Kelurahan</div>
+                            <div>Apakah Anda yakin ingin menghapus kelurahan <strong>{{ $editingKelurahan->nama_kelurahan }}</strong>? Kelurahan dengan laporan terkait tidak dapat dihapus.</div>
                         </div>
 
-                        <div class="flex items-center gap-3">
+                        <div class="flex items-center gap-3 pt-1">
                             <a
                                 href="{{ route('admin.kelurahan.index', ['kecamatan_id' => $kecamatanId]) }}"
                                 class="px-5 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl transition-colors"
                             >
                                 Batal
                             </a>
-                            <form action="{{ route('admin.kelurahan.destroy', $editingKelurahan->id) }}" method="POST">
+                            <form action="{{ route('admin.kelurahan.destroy', $editingKelurahan->id) }}" method="POST" class="inline-block m-0 p-0">
                                 @csrf
                                 @method('DELETE')
                                 <button
                                     type="submit"
-                                    class="px-6 py-2 bg-red-700 hover:bg-red-800 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors"
+                                    style="background-color: #dc2626 !important; color: #ffffff !important;"
+                                    class="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors cursor-pointer"
                                 >
-                                    Hapus kelurahan
+                                    Ya, Hapus kelurahan
                                 </button>
                             </form>
                         </div>

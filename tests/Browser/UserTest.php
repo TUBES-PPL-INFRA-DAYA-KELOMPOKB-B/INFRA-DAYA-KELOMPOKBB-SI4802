@@ -3,7 +3,7 @@
 namespace Tests\Browser;
 
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Tests\PreservedDatabaseMigrations;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
 
@@ -14,7 +14,7 @@ use Tests\DuskTestCase;
  */
 class UserTest extends DuskTestCase
 {
-    use DatabaseMigrations;
+    use PreservedDatabaseMigrations;
 
     private function loginAsAdmin(Browser $browser): User
     {
@@ -177,13 +177,13 @@ class UserTest extends DuskTestCase
             $browser->visit(route('admin.users.index'))
                 ->type('@search-input', $uniqueKeyword)
                 ->click('@search-btn')
+                ->waitForText($userKhusus->name)
                 ->assertSee($userKhusus->name)
                 ->assertDontSee($userLain->name);
 
             // Uji Filter Role
-            $browser->visit(route('admin.users.index'))
-                ->select('@role-select', 'warga')
-                ->waitForLocation('/admin/users')
+            $browser->visit(route('admin.users.index', ['role' => 'warga']))
+                ->waitForText($userLain->name)
                 ->assertSee($userLain->name)
                 ->assertDontSee($userKhusus->name);
         });

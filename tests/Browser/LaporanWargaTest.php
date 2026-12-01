@@ -7,7 +7,7 @@ use App\Models\Kecamatan;
 use App\Models\Kelurahan;
 use App\Models\LaporanKerusakan;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Tests\PreservedDatabaseMigrations;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
 
@@ -16,13 +16,13 @@ use Tests\DuskTestCase;
  */
 class LaporanWargaTest extends DuskTestCase
 {
-    use DatabaseMigrations;
+    use PreservedDatabaseMigrations;
 
     private function createSetupData(): array
     {
         $kecamatan = Kecamatan::factory()->create([
             'nama_kecamatan' => 'Coblong',
-            'kode_kecamatan' => 'KEC-COBLONG',
+            'kode_kecamatan' => '32.73.06',
         ]);
 
         $kelurahan = Kelurahan::factory()->create([
@@ -33,6 +33,7 @@ class LaporanWargaTest extends DuskTestCase
 
         $kategori = KategoriInfrastruktur::factory()->create([
             'nama_kategori' => 'Jalan Raya / Trotoar',
+            'tingkat_keparahan_default' => 'tinggi',
             'bobot_prioritas' => 3,
         ]);
 
