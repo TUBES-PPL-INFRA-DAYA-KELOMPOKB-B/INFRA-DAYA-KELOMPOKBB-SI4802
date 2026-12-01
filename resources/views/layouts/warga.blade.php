@@ -63,6 +63,7 @@
                 <!-- Right Action Buttons (Sign in + High-contrast Pill Button) -->
                 <div class="hidden md:flex items-center gap-4">
                     @auth
+                        <x-notifikasi-bell variant="dark" />
                         <!-- User Menu -->
                         <div class="relative" x-data="{ open: false }" @click.outside="open = false">
                             <button @click="open = !open" class="flex items-center gap-2.5 rounded-xl p-1.5 hover:bg-white/10 transition-colors text-white">

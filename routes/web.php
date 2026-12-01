@@ -12,6 +12,8 @@ use App\Http\Controllers\Admin\UserLogController;
 use App\Http\Controllers\Admin\VerifikasiController;
 use App\Http\Controllers\Api\WilayahController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\KomentarController;
+use App\Http\Controllers\NotifikasiController;
 use App\Http\Controllers\Petugas\TugasController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Publik\PetaPublikController;
@@ -59,6 +61,14 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+
+    // PBI-22: Sistem Notifikasi Internal
+    Route::get('/notifikasi', [NotifikasiController::class, 'index'])->name('notifikasi.index');
+    Route::get('/notifikasi/{notifikasi}/baca', [NotifikasiController::class, 'baca'])->name('notifikasi.baca');
+    Route::post('/notifikasi/tandai-semua', [NotifikasiController::class, 'tandaiSemuaDibaca'])->name('notifikasi.tandai-semua');
+
+    // PBI-23: Kolom Komentar Interaktif
+    Route::post('/laporan/{laporan}/komentar', [KomentarController::class, 'store'])->name('laporan.komentar.store');
 
     // Route Warga Terotentikasi (Riwayat, Edit, Pembatalan, Umpan Balik)
     Route::middleware('role:warga')->prefix('warga')->name('warga.')->group(function () {

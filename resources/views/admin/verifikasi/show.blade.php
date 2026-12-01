@@ -336,6 +336,9 @@
                 @endif
             </div>
         </div>
+
+        <!-- PBI-23: Kolom Komentar Interaktif -->
+        <x-komentar-section :laporan="$laporan" />
     </div>
 
     <!-- Leaflet Script -->
