@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class KategoriInfrastruktur extends Model
 {
@@ -96,5 +97,13 @@ class KategoriInfrastruktur extends Model
     public function laporan(): HasMany
     {
         return $this->hasMany(LaporanKerusakan::class, 'kategori_id');
+    }
+
+    /**
+     * Relasi 1:1 ke standar target waktu SLA kategori ini (PRD Bagian 8).
+     */
+    public function slaStandar(): HasOne
+    {
+        return $this->hasOne(SlaStandar::class, 'kategori_id');
     }
 }

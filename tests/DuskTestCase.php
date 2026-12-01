@@ -26,7 +26,45 @@ abstract class DuskTestCase extends BaseTestCase
             }
 
             static::startChromeDriver(['--port=9515']);
+
+            // Tunggu ChromeDriver siap menerima koneksi di Windows
+            for ($i = 0; $i < 20; $i++) {
+                usleep(250000);
+                $connection = @fsockopen('127.0.0.1', 9515);
+                if (is_resource($connection)) {
+                    fclose($connection);
+                    break;
+                }
+            }
         }
+    }
+
+    /**
+     * Setup the test environment.
+     */
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Slow-motion interaksi otomatis (menambahkan jeda setiap kali ada aksi)
+        \Laravel\Dusk\Browser::macro('slowMo', function (int $ms = 1000) {
+            /** @var \Laravel\Dusk\Browser $this */
+            return $this->pause($ms);
+        });
+    }
+
+    /**
+     * Determine if Dusk should run in headless mode.
+     */
+    protected function hasHeadlessDisabled(): bool
+    {
+        $argv = implode(' ', $_SERVER['argv'] ?? []);
+
+        return isset($_SERVER['DUSK_HEADLESS_DISABLED']) ||
+               isset($_ENV['DUSK_HEADLESS_DISABLED']) ||
+               getenv('DUSK_HEADLESS_DISABLED') !== false ||
+               str_contains($argv, '--browse') ||
+               str_contains($argv, 'browse');
     }
 
     /**
@@ -53,11 +91,24 @@ abstract class DuskTestCase extends BaseTestCase
             $options->setBinary('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe');
         }
 
-        return RemoteWebDriver::create(
-            $_ENV['DUSK_DRIVER_URL'] ?? env('DUSK_DRIVER_URL') ?? 'http://localhost:9515',
-            DesiredCapabilities::chrome()->setCapability(
-                ChromeOptions::CAPABILITY, $options
-            )
+        $url = $_ENV['DUSK_DRIVER_URL'] ?? env('DUSK_DRIVER_URL') ?? 'http://localhost:9515';
+        $capabilities = DesiredCapabilities::chrome()->setCapability(
+            ChromeOptions::CAPABILITY, $options
         );
+
+        $attempts = 3;
+        while ($attempts > 0) {
+            try {
+                return RemoteWebDriver::create($url, $capabilities, 10000, 30000);
+            } catch (\Exception $e) {
+                $attempts--;
+                if ($attempts <= 0) {
+                    throw $e;
+                }
+                sleep(1);
+            }
+        }
+
+        return RemoteWebDriver::create($url, $capabilities);
     }
 }

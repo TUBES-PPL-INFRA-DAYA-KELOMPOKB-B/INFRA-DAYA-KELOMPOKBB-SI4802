@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class DisposisiPenugasan extends Model
 {
@@ -48,6 +49,11 @@ class DisposisiPenugasan extends Model
     public function petugas(): BelongsTo
     {
         return $this->belongsTo(User::class, 'petugas_id');
+    }
+
+    public function hasilPerbaikan(): HasOne
+    {
+        return $this->hasOne(HasilPerbaikan::class, 'disposisi_id');
     }
 
     public function isDitugaskan(): bool

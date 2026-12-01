@@ -332,6 +332,10 @@
                             <span class="font-semibold text-slate-800 text-sm">{{ $laporan->kategori->nama_kategori }}</span>
                         </div>
                         <div>
+                            <span class="text-slate-400 block">Tingkat Keparahan / Prioritas:</span>
+                            <span class="font-semibold text-slate-800 capitalize">{{ ucfirst($laporan->prioritas ?? ($laporan->kategori->tingkat_keparahan_default ?? 'Sedang')) }}</span>
+                        </div>
+                        <div>
                             <span class="text-slate-400 block">Kecamatan:</span>
                             <span class="font-semibold text-slate-800">{{ $laporan->kelurahan->kecamatan->nama_kecamatan }}</span>
                         </div>

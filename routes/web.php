@@ -11,6 +11,8 @@ use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\UserLogController;
 use App\Http\Controllers\Admin\VerifikasiController;
 use App\Http\Controllers\Api\WilayahController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Pimpinan\SlaController as PimpinanSlaController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Publik\PetaPublikController;
 use App\Http\Controllers\Publik\TrackingController;
@@ -30,18 +32,15 @@ Route::get('/', function () {
     return view('welcome');
 })->name('home');
 
-Route::get('/peta-publik', function () {
-    return view('welcome');
-})->name('peta.publik');
+Route::get('/peta-publik', [PetaPublikController::class, 'index'])->name('peta.publik');
+Route::get('/api/peta-publik/markers', [PetaPublikController::class, 'markers'])->name('api.peta.markers');
 
-Route::get('/lacak-tiket', function () {
-    return view('welcome');
-})->name('tracking.publik');
+Route::get('/lacak-tiket/{nomor_tiket?}', [TrackingController::class, 'index'])->name('tracking.publik');
 
 // Dashboard Utama Terotentikasi
-Route::get('/dashboard', function () {
-    return view('dashboard');
-})->middleware(['auth', 'verified'])->name('dashboard');
+Route::get('/dashboard', [DashboardController::class, 'index'])
+    ->middleware(['auth', 'verified'])
+    ->name('dashboard');
 
 // API Endpoint Publik / Web
 Route::get('/api/wilayah/kecamatan/{id}/kelurahan', [WilayahController::class, 'kelurahanByKecamatan'])->name('api.wilayah.kelurahan');
@@ -118,9 +117,15 @@ Route::middleware('auth')->group(function () {
         Route::get('/tugas', fn () => redirect()->route('dashboard'))->name('tugas.index');
     });
 
+    // PBI-31: Dashboard SLA (Admin DSDABM & Pimpinan sesuai PRD Bagian 5 & 9.1)
+    Route::middleware('role:admin,pimpinan')->group(function () {
+        Route::get('/sla', [PimpinanSlaController::class, 'index'])->name('sla.index');
+        Route::get('/sla/data', [PimpinanSlaController::class, 'data'])->name('sla.data');
+        Route::get('/pimpinan/sla', [PimpinanSlaController::class, 'index'])->name('pimpinan.sla.index');
+    });
+
     // Route Pimpinan Eksekutif
     Route::middleware('role:pimpinan')->prefix('pimpinan')->name('pimpinan.')->group(function () {
-        Route::get('/sla', fn () => redirect()->route('dashboard'))->name('sla.index');
         Route::get('/peta', fn () => redirect()->route('dashboard'))->name('peta.index');
         Route::get('/rekap', fn () => redirect()->route('dashboard'))->name('rekap.index');
     });
