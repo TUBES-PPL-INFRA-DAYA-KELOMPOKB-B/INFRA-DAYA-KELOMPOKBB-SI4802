@@ -70,6 +70,11 @@ Route::prefix('warga')->name('warga.')->group(function () {
 
 // Profil Pengguna dan Route Terotentikasi
 Route::middleware('auth')->group(function () {
+    // PBI-34: Endpoint JSON Grafik Tren per Periode (khusus Admin DSDABM & Pimpinan)
+    Route::middleware('role:admin,pimpinan')
+        ->get('/dashboard/grafik-tren', [DashboardController::class, 'trendData'])
+        ->name('dashboard.grafik-tren');
+
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');

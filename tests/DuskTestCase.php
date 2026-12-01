@@ -109,10 +109,13 @@ abstract class DuskTestCase extends BaseTestCase
             ]);
         })->all());
 
-        if (file_exists('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe')) {
-            $options->setBinary('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe');
-        } elseif (file_exists('C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe')) {
+        $localAppData = getenv('LOCALAPPDATA');
+        if (file_exists('C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe')) {
             $options->setBinary('C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe');
+        } elseif (file_exists('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe')) {
+            $options->setBinary('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe');
+        } elseif ($localAppData && file_exists($localAppData . '\\Google\\Chrome\\Application\\chrome.exe')) {
+            $options->setBinary($localAppData . '\\Google\\Chrome\\Application\\chrome.exe');
         }
 
         $url = $_ENV['DUSK_DRIVER_URL'] ?? env('DUSK_DRIVER_URL') ?? 'http://127.0.0.1:9515';
