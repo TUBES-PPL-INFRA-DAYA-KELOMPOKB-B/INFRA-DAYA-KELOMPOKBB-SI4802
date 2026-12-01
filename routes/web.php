@@ -13,6 +13,7 @@ use App\Http\Controllers\Admin\VerifikasiController;
 use App\Http\Controllers\Api\WilayahController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Petugas\TugasController;
+use App\Http\Controllers\KomentarLaporanController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Publik\PetaPublikController;
 use App\Http\Controllers\Publik\TrackingController;
@@ -51,6 +52,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+
+    // PBI-29: Kolom Komentar Laporan (Multi-peran: Warga Pelapor, Admin DSDABM, Petugas Lapangan)
+    Route::get('/laporan/{laporan}/komentar', [KomentarLaporanController::class, 'show'])->name('laporan.komentar.show');
+    Route::post('/laporan/{laporan}/komentar', [KomentarLaporanController::class, 'store'])->name('laporan.komentar.store');
 
     // Route Warga
     Route::middleware('role:warga')->prefix('warga')->name('warga.')->group(function () {

@@ -80,6 +80,7 @@ class LaporanController extends Controller
             'riwayatStatus.user',
             'disposisi.petugas',
             'umpanBalik',
+            'komentarLaporan.user',
         ]);
 
         return view('warga.laporan.show', compact('laporan'));
