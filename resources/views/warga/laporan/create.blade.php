@@ -330,6 +330,32 @@
                         });
                 });
             }
+            // Koordinat pusat kelurahan populer di Kota Bandung (TC08-02)
+            const kelurahanCenterMap = {
+                'Braga': [-6.91746400, 107.60981000],
+                'Dago': [-6.88540000, 107.61360000],
+                'Sekeloa': [-6.89200000, 107.61700000],
+                'Lebakgede': [-6.88900000, 107.61200000],
+                'Cipadung': [-6.92400000, 107.71200000],
+                'Merdeka': [-6.91300000, 107.61000000],
+                'Babakan Ciamis': [-6.91500000, 107.60500000],
+                'Kebon Pisang': [-6.92000000, 107.61500000],
+            };
+
+            if (kelSelect) {
+                kelSelect.addEventListener('change', function() {
+                    const selectedOpt = this.options[this.selectedIndex];
+                    const namaKel = selectedOpt ? selectedOpt.textContent.trim() : '';
+                    if (kelurahanCenterMap[namaKel]) {
+                        const coords = kelurahanCenterMap[namaKel];
+                        if (map && marker) {
+                            map.panTo(coords, { animate: true, duration: 1.0 });
+                            marker.setLatLng(coords);
+                            updateCoordinates(coords[0], coords[1]);
+                        }
+                    }
+                });
+            }
         });
 
         function updateCoordinates(lat, lng) {
@@ -384,12 +410,18 @@
                 navigator.geolocation.getCurrentPosition(function(pos) {
                     const lat = pos.coords.latitude;
                     const lng = pos.coords.longitude;
-                    map.setView([lat, lng], 16);
-                    marker.setLatLng([lat, lng]);
-                    updateCoordinates(lat, lng);
-                    konfirmasiTitik();
+                    if (map && marker) {
+                        map.panTo([lat, lng], { animate: true });
+                        marker.setLatLng([lat, lng]);
+                        updateCoordinates(lat, lng);
+                        konfirmasiTitik();
+                    }
                 }, function(err) {
-                    alert('Gagal mendeteksi lokasi GPS perangkat Anda. Anda tetap dapat menggeser pin marker merah pada peta secara manual.');
+                    if (err.code === err.PERMISSION_DENIED) {
+                        alert('Izin lokasi tidak diberikan. Peta tetap aktif untuk digeser manual.');
+                    } else {
+                        alert('Gagal mendeteksi lokasi GPS perangkat Anda. Peta tetap aktif untuk digeser manual.');
+                    }
                 }, {
                     enableHighAccuracy: true,
                     timeout: 5000,
