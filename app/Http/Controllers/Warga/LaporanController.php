@@ -25,10 +25,15 @@ class LaporanController extends Controller
 
     public function index(Request $request): View
     {
-        $status = $request->query('status');
-        $laporanList = $this->laporanService->getPaginatedLaporanWarga(auth()->id(), $status);
+        $rawStatus = trim((string) $request->query('status', ''));
+        $validStatuses = ['menunggu_verifikasi', 'diproses', 'selesai', 'ditolak'];
+        $status = in_array($rawStatus, $validStatuses, true) ? $rawStatus : null;
 
-        return view('warga.laporan.index', compact('laporanList', 'status'));
+        $wargaId = (int) auth()->id();
+        $laporanList = $this->laporanService->getPaginatedLaporanWarga($wargaId, $status);
+        $hasAnyLaporan = $this->laporanService->hasLaporanWarga($wargaId);
+
+        return view('warga.laporan.index', compact('laporanList', 'status', 'hasAnyLaporan'));
     }
 
     public function create(): View

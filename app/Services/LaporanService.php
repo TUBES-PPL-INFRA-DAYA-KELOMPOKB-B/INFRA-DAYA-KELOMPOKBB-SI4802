@@ -39,18 +39,30 @@ class LaporanService
     }
 
     /**
-     * Mengambil daftar laporan yang diajukan oleh seorang warga.
+     * Mengambil daftar laporan yang diajukan oleh seorang warga (PBI-26).
      */
     public function getPaginatedLaporanWarga(int $wargaId, ?string $status = null, int $perPage = 10): LengthAwarePaginator
     {
+        $validStatuses = ['menunggu_verifikasi', 'diproses', 'selesai', 'ditolak'];
+        $filteredStatus = in_array($status, $validStatuses, true) ? $status : null;
+
         return LaporanKerusakan::with(['kelurahan.kecamatan', 'kategori'])
             ->where('warga_id', $wargaId)
-            ->when($status, function ($query, $status) {
-                $query->where('status', $status);
+            ->when($filteredStatus, function ($query, $filteredStatus) {
+                $query->where('status', $filteredStatus);
             })
             ->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc')
             ->paginate($perPage)
             ->withQueryString();
+    }
+
+    /**
+     * Mengecek apakah warga pernah mengajukan minimal satu laporan (PBI-26).
+     */
+    public function hasLaporanWarga(int $wargaId): bool
+    {
+        return LaporanKerusakan::where('warga_id', $wargaId)->exists();
     }
 
     public function createLaporan(int $wargaId, array $data, UploadedFile $foto): LaporanKerusakan
