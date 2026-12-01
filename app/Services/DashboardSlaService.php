@@ -7,6 +7,8 @@ use App\Models\KategoriInfrastruktur;
 use App\Models\Kecamatan;
 use App\Models\LaporanKerusakan;
 use App\Models\UmpanBalik;
+use Carbon\Carbon;
+use Carbon\CarbonPeriod;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -162,6 +164,185 @@ class DashboardSlaService
             'masuk' => $masukData,
             'selesai' => $selesaiData,
         ];
+    }
+
+    /**
+     * PBI-34: Dapatkan data grafik tren laporan kerusakan berdasarkan periode
+     * (harian, mingguan, bulanan, tahunan) dan rentang tanggal (berdasarkan created_at).
+     * Operasi murni READ-ONLY menggunakan agregasi database.
+     *
+     * @return array<string, mixed>
+     */
+    public function getTrendChartData(
+        string $periode = 'bulanan',
+        ?string $tanggalMulai = null,
+        ?string $tanggalAkhir = null
+    ): array {
+        $allowedPeriodes = ['harian', 'mingguan', 'bulanan', 'tahunan'];
+        $periode = in_array($periode, $allowedPeriodes, true) ? $periode : 'bulanan';
+
+        $tz = config('app.timezone', 'Asia/Jakarta');
+        $start = $tanggalMulai ? Carbon::createFromFormat('Y-m-d', $tanggalMulai, $tz)->startOfDay() : null;
+        $end = $tanggalAkhir ? Carbon::createFromFormat('Y-m-d', $tanggalAkhir, $tz)->endOfDay() : null;
+
+        $driver = DB::getDriverName();
+        $groupExpr = $this->resolveTrendGroupExpression($periode, $driver);
+
+        $rows = LaporanKerusakan::query()
+            ->when($start, fn ($q) => $q->where('created_at', '>=', $start))
+            ->when($end, fn ($q) => $q->where('created_at', '<=', $end))
+            ->selectRaw("{$groupExpr} as period_key")
+            ->selectRaw('COUNT(id) as total_masuk')
+            ->selectRaw("SUM(CASE WHEN status = 'selesai' THEN 1 ELSE 0 END) as total_selesai")
+            ->groupByRaw($groupExpr)
+            ->orderByRaw("{$groupExpr} ASC")
+            ->get();
+
+        $totalLaporan = (int) $rows->sum('total_masuk');
+        $totalSelesai = (int) $rows->sum('total_selesai');
+
+        $labels = [];
+        $masukData = [];
+        $selesaiData = [];
+        $items = [];
+
+        if ($totalLaporan > 0) {
+            $indexed = $rows->keyBy('period_key');
+
+            // Untuk periode harian dengan rentang tanggal eksplisit <= 62 hari, tampilkan setiap tanggal secara berurutan
+            if ($periode === 'harian' && $start && $end && $start->diffInDays($end) <= 62) {
+                $periodRange = CarbonPeriod::create($start->copy()->startOfDay(), $end->copy()->startOfDay());
+                foreach ($periodRange as $date) {
+                    $key = $date->format('Y-m-d');
+                    $row = $indexed->get($key);
+                    $masuk = $row ? (int) $row->total_masuk : 0;
+                    $selesai = $row ? (int) $row->total_selesai : 0;
+                    $label = $this->formatTrendPeriodLabel($periode, $key);
+
+                    $labels[] = $label;
+                    $masukData[] = $masuk;
+                    $selesaiData[] = $selesai;
+                    $items[] = [
+                        'key' => $key,
+                        'label' => $label,
+                        'jumlah' => $masuk,
+                        'selesai' => $selesai,
+                    ];
+                }
+            } else {
+                foreach ($rows as $row) {
+                    $key = (string) $row->period_key;
+                    $masuk = (int) $row->total_masuk;
+                    $selesai = (int) $row->total_selesai;
+                    $label = $this->formatTrendPeriodLabel($periode, $key);
+
+                    $labels[] = $label;
+                    $masukData[] = $masuk;
+                    $selesaiData[] = $selesai;
+                    $items[] = [
+                        'key' => $key,
+                        'label' => $label,
+                        'jumlah' => $masuk,
+                        'selesai' => $selesai,
+                    ];
+                }
+            }
+        }
+
+        $periodeLabels = [
+            'harian' => 'Harian',
+            'mingguan' => 'Mingguan',
+            'bulanan' => 'Bulanan',
+            'tahunan' => 'Tahunan',
+        ];
+
+        return [
+            'periode' => $periode,
+            'periode_label' => $periodeLabels[$periode],
+            'tanggal_mulai' => $tanggalMulai,
+            'tanggal_akhir' => $tanggalAkhir,
+            'labels' => $labels,
+            'masuk' => $masukData,
+            'selesai' => $selesaiData,
+            'total_laporan' => $totalLaporan,
+            'total_selesai' => $totalSelesai,
+            'is_empty' => $totalLaporan === 0,
+            'items' => $items,
+        ];
+    }
+
+    /**
+     * Ekspresi SQL pengelompokan waktu berdasarkan kolom created_at lintas driver database.
+     */
+    protected function resolveTrendGroupExpression(string $periode, string $driver): string
+    {
+        if ($driver === 'sqlite') {
+            return match ($periode) {
+                'harian' => "strftime('%Y-%m-%d', created_at)",
+                'mingguan' => "strftime('%Y-%m', created_at) || '-W' || (((CAST(strftime('%d', created_at) AS INTEGER) - 1) / 7) + 1)",
+                'tahunan' => "strftime('%Y', created_at)",
+                default => "strftime('%Y-%m', created_at)",
+            };
+        }
+
+        if ($driver === 'pgsql') {
+            return match ($periode) {
+                'harian' => "TO_CHAR(created_at, 'YYYY-MM-DD')",
+                'mingguan' => "TO_CHAR(created_at, 'YYYY-MM') || '-W' || (FLOOR((EXTRACT(DAY FROM created_at) - 1) / 7) + 1)::int",
+                'tahunan' => "TO_CHAR(created_at, 'YYYY')",
+                default => "TO_CHAR(created_at, 'YYYY-MM')",
+            };
+        }
+
+        // MySQL / MariaDB
+        return match ($periode) {
+            'harian' => "DATE_FORMAT(created_at, '%Y-%m-%d')",
+            'mingguan' => "CONCAT(DATE_FORMAT(created_at, '%Y-%m'), '-W', FLOOR((DAY(created_at) - 1) / 7) + 1)",
+            'tahunan' => "DATE_FORMAT(created_at, '%Y')",
+            default => "DATE_FORMAT(created_at, '%Y-%m')",
+        };
+    }
+
+    /**
+     * Format label sumbu X dalam Bahasa Indonesia sesuai jenis periode.
+     */
+    protected function formatTrendPeriodLabel(string $periode, string $key): string
+    {
+        $months = [
+            '01' => 'Januari',
+            '02' => 'Februari',
+            '03' => 'Maret',
+            '04' => 'April',
+            '05' => 'Mei',
+            '06' => 'Juni',
+            '07' => 'Juli',
+            '08' => 'Agustus',
+            '09' => 'September',
+            '10' => 'Oktober',
+            '11' => 'November',
+            '12' => 'Desember',
+        ];
+
+        if ($periode === 'harian' && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $key, $m)) {
+            $day = (int) $m[3];
+            $monthName = $months[$m[2]] ?? $m[2];
+
+            return "{$day} {$monthName} {$m[1]}";
+        }
+
+        if ($periode === 'mingguan' && preg_match('/^(\d{4})-(\d{2})-W(\d+)$/', $key, $m)) {
+            $monthName = $months[$m[2]] ?? $m[2];
+
+            return "Minggu ke-{$m[3]} ({$monthName} {$m[1]})";
+        }
+
+        if ($periode === 'bulanan' && preg_match('/^(\d{4})-(\d{2})$/', $key, $m)) {
+            $monthName = $months[$m[2]] ?? $m[2];
+
+            return "{$monthName} {$m[1]}";
+        }
+
+        return $key;
     }
 
     /**

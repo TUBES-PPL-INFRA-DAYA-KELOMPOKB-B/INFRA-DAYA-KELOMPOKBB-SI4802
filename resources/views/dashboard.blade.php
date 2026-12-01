@@ -195,16 +195,155 @@
 
             <!-- GRAFIK VISUALISASI DATA (CHART.JS) -->
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <!-- Grafik 1: Tren Laporan Bulanan (Line Chart) -->
-                <x-card class="p-5 sm:p-6 space-y-3">
-                    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <!-- Grafik 1 (PBI-34): Grafik Tren Laporan per Periode (Full Width) -->
+                <x-card class="lg:col-span-2 p-5 sm:p-6 space-y-4" dusk="grafik-tren-section">
+                    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-slate-100 pb-4">
                         <div>
-                            <h2 class="text-sm font-bold text-slate-900">Tren Laporan Bulanan</h2>
-                            <p class="text-xs text-slate-400">Perbandingan laporan masuk vs tuntas diperbaiki (6 bulan)</p>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h2 class="text-base font-bold text-slate-900">Grafik Tren Laporan per Periode</h2>
+                                <span
+                                    id="trenPeriodeBadge"
+                                    dusk="tren-periode-label"
+                                    class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200"
+                                >
+                                    Periode: {{ $trendData['periode_label'] ?? 'Bulanan' }}
+                                </span>
+                                <span
+                                    id="trenTotalAduan"
+                                    dusk="tren-total-aduan"
+                                    class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200"
+                                >
+                                    Total Aduan: {{ $trendData['total_laporan'] ?? 0 }} Laporan
+                                </span>
+                            </div>
+                            <p class="text-xs text-slate-400 mt-1">
+                                Perkembangan jumlah laporan kerusakan infrastruktur berdasarkan waktu pembuatan laporan (Harian, Mingguan, Bulanan, Tahunan).
+                            </p>
                         </div>
+
+                        <!-- Filter Jenis Periode & Rentang Tanggal (PBI-34) -->
+                        <form
+                            id="trendFilterForm"
+                            method="GET"
+                            action="{{ url()->current() }}"
+                            dusk="form-filter-tren"
+                            class="flex flex-wrap items-end gap-2.5"
+                        >
+                            @if(!empty($days))
+                                <input type="hidden" name="days" value="{{ $days }}">
+                            @endif
+
+                            <div>
+                                <label for="filter_periode_tren" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                                    Jenis Periode
+                                </label>
+                                <select
+                                    name="periode"
+                                    id="filter_periode_tren"
+                                    dusk="filter-jenis-periode"
+                                    class="text-xs rounded-lg border-slate-300 focus:ring-2 focus:ring-[#0E7C86] py-2 px-3 bg-slate-50 font-semibold text-slate-700"
+                                >
+                                    <option value="harian" {{ ($trendPeriode ?? 'bulanan') === 'harian' ? 'selected' : '' }}>Harian</option>
+                                    <option value="mingguan" {{ ($trendPeriode ?? 'bulanan') === 'mingguan' ? 'selected' : '' }}>Mingguan</option>
+                                    <option value="bulanan" {{ ($trendPeriode ?? 'bulanan') === 'bulanan' ? 'selected' : '' }}>Bulanan</option>
+                                    <option value="tahunan" {{ ($trendPeriode ?? 'bulanan') === 'tahunan' ? 'selected' : '' }}>Tahunan</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label for="tren_tanggal_mulai" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                                    Tanggal Awal
+                                </label>
+                                <input
+                                    type="date"
+                                    name="tanggal_mulai"
+                                    id="tren_tanggal_mulai"
+                                    dusk="filter-tanggal-mulai"
+                                    value="{{ $trendTanggalMulai ?? '' }}"
+                                    class="text-xs rounded-lg border-slate-300 focus:ring-2 focus:ring-[#0E7C86] py-2 px-2.5 bg-white text-slate-700"
+                                >
+                            </div>
+
+                            <div>
+                                <label for="tren_tanggal_akhir" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                                    Tanggal Akhir
+                                </label>
+                                <input
+                                    type="date"
+                                    name="tanggal_akhir"
+                                    id="tren_tanggal_akhir"
+                                    dusk="filter-tanggal-akhir"
+                                    value="{{ $trendTanggalAkhir ?? '' }}"
+                                    class="text-xs rounded-lg border-slate-300 focus:ring-2 focus:ring-[#0E7C86] py-2 px-2.5 bg-white text-slate-700"
+                                >
+                            </div>
+
+                            <div class="flex items-center gap-1.5">
+                                <button
+                                    type="submit"
+                                    id="btnTerapkanTren"
+                                    dusk="btn-terapkan-tren"
+                                    class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#1F3A5F] text-white text-xs font-bold rounded-lg hover:bg-[#162a45] transition"
+                                >
+                                    Terapkan
+                                </button>
+                                <button
+                                    type="button"
+                                    id="btnResetTren"
+                                    dusk="btn-reset-tren"
+                                    class="inline-flex items-center px-3 py-2 bg-slate-100 text-slate-600 text-xs font-semibold rounded-lg hover:bg-slate-200 transition"
+                                >
+                                    Reset
+                                </button>
+                            </div>
+                        </form>
                     </div>
-                    <div class="h-64 sm:h-72 relative">
-                        <canvas id="monthlyTrendChart"></canvas>
+
+                    <!-- Notifikasi Sistem (Error DB / Validasi Tanggal / Info Status) -->
+                    <div
+                        id="trenNotifikasi"
+                        dusk="tren-notifikasi"
+                        class="{{ !empty($trendDbError) || !empty($trendError) ? '' : 'hidden' }} rounded-xl border px-4 py-3 text-xs font-semibold {{ !empty($trendDbError) || !empty($trendError) ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-emerald-50 border-emerald-200 text-emerald-700' }}"
+                    >
+                        @if(!empty($trendDbError))
+                            {{ $trendDbError }}
+                        @elseif(!empty($trendError))
+                            {{ $trendError }}
+                        @endif
+                    </div>
+
+                    <!-- Pesan Kondisi Kosong (Empty State) -->
+                    <div
+                        id="trenEmptyState"
+                        dusk="tren-empty-state"
+                        class="{{ empty($trendDbError) && empty($trendError) && ($trendData['is_empty'] ?? false) ? '' : 'hidden' }} rounded-xl border border-amber-200 bg-amber-50 px-4 py-5 text-center space-y-1"
+                    >
+                        <p class="text-sm font-bold text-amber-800">Belum terdapat data laporan pada periode yang dipilih.</p>
+                        <p class="text-xs text-amber-700">Silakan pilih jenis periode atau rentang tanggal lain untuk melihat tren aduan kerusakan infrastruktur.</p>
+                    </div>
+
+                    <!-- Canvas Grafik Tren -->
+                    <div id="trenChartWrapper" class="h-72 sm:h-80 relative {{ !empty($trendDbError) || !empty($trendError) || ($trendData['is_empty'] ?? false) ? 'opacity-40' : '' }}">
+                        <canvas
+                            id="monthlyTrendChart"
+                            dusk="canvas-grafik-tren"
+                            data-periode="{{ $trendData['periode'] ?? 'bulanan' }}"
+                            data-total="{{ $trendData['total_laporan'] ?? 0 }}"
+                            data-labels='@json($trendData["labels"] ?? [])'
+                            data-masuk='@json($trendData["masuk"] ?? [])'
+                        ></canvas>
+                    </div>
+
+                    <!-- Ringkasan Rincian Data per Periode -->
+                    <div id="trenRincianPeriode" dusk="tren-rincian-periode" class="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
+                        @forelse(($trendData['items'] ?? []) as $item)
+                            <div class="inline-flex items-center gap-1.5 rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1 text-[11px] text-slate-700">
+                                <span class="font-semibold text-slate-800">{{ $item['label'] }}:</span>
+                                <span class="font-extrabold text-[#1F3A5F]">{{ $item['jumlah'] }} laporan</span>
+                            </div>
+                        @empty
+                            <span class="text-[11px] text-slate-400">Tidak ada rincian periode untuk ditampilkan.</span>
+                        @endforelse
                     </div>
                 </x-card>
 
@@ -363,49 +502,251 @@
             <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
             <script>
                 document.addEventListener('DOMContentLoaded', function () {
-                    if (typeof Chart === 'undefined') return;
-
-                    // Chart 1: Monthly Trend (Line)
-                    const trendData = @js($monthlyTrend);
+                    // Chart 1 (PBI-34): Grafik Tren Laporan per Periode (Line Chart Dinamis)
+                    let trendData = @js($trendData);
                     const ctxTrend = document.getElementById('monthlyTrendChart');
-                    if (ctxTrend) {
-                        new Chart(ctxTrend, {
+                    let trendChart = null;
+
+                    if (ctxTrend && typeof Chart !== 'undefined') {
+                        trendChart = new Chart(ctxTrend, {
                             type: 'line',
                             data: {
-                                labels: trendData.labels,
+                                labels: trendData.labels || [],
                                 datasets: [
                                     {
-                                        label: 'Laporan Masuk',
-                                        data: trendData.masuk,
+                                        label: 'Jumlah Laporan Masuk',
+                                        data: trendData.masuk || [],
                                         borderColor: '#1F3A5F',
-                                        backgroundColor: 'rgba(31, 58, 95, 0.1)',
+                                        backgroundColor: 'rgba(31, 58, 95, 0.12)',
                                         fill: true,
-                                        tension: 0.35,
+                                        tension: 0.3,
                                         borderWidth: 2.5,
+                                        pointRadius: 4,
+                                        pointHoverRadius: 6,
                                     },
                                     {
                                         label: 'Laporan Selesai',
-                                        data: trendData.selesai,
+                                        data: trendData.selesai || [],
                                         borderColor: '#10B981',
                                         backgroundColor: 'rgba(16, 185, 129, 0.1)',
                                         fill: true,
-                                        tension: 0.35,
-                                        borderWidth: 2.5,
+                                        tension: 0.3,
+                                        borderWidth: 2,
+                                        pointRadius: 3,
+                                        pointHoverRadius: 5,
                                     }
                                 ]
                             },
                             options: {
                                 responsive: true,
                                 maintainAspectRatio: false,
+                                interaction: {
+                                    mode: 'index',
+                                    intersect: false,
+                                },
                                 plugins: {
-                                    legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11 } } }
+                                    legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11 } } },
+                                    tooltip: {
+                                        enabled: true,
+                                        callbacks: {
+                                            label: function (context) {
+                                                return `${context.dataset.label}: ${context.parsed.y} laporan`;
+                                            }
+                                        }
+                                    }
                                 },
                                 scales: {
-                                    y: { beginAtZero: true, ticks: { precision: 0 } }
+                                    x: {
+                                        title: {
+                                            display: true,
+                                            text: `Waktu (${trendData.periode_label || 'Bulanan'})`,
+                                            font: { size: 11, weight: 'bold' }
+                                        }
+                                    },
+                                    y: {
+                                        beginAtZero: true,
+                                        title: {
+                                            display: true,
+                                            text: 'Jumlah Laporan',
+                                            font: { size: 11, weight: 'bold' }
+                                        },
+                                        ticks: { precision: 0 }
+                                    }
                                 }
                             }
                         });
                     }
+
+                    // Handler AJAX Pembaruan Grafik Tren Tanpa Reload Halaman (PBI-34)
+                    const trendForm = document.getElementById('trendFilterForm');
+                    const periodeSelect = document.getElementById('filter_periode_tren');
+                    const tglMulaiInput = document.getElementById('tren_tanggal_mulai');
+                    const tglAkhirInput = document.getElementById('tren_tanggal_akhir');
+                    const btnResetTren = document.getElementById('btnResetTren');
+                    const badgePeriode = document.getElementById('trenPeriodeBadge');
+                    const badgeTotal = document.getElementById('trenTotalAduan');
+                    const notifBox = document.getElementById('trenNotifikasi');
+                    const emptyBox = document.getElementById('trenEmptyState');
+                    const chartWrapper = document.getElementById('trenChartWrapper');
+                    const rincianBox = document.getElementById('trenRincianPeriode');
+
+                    function showTrendNotification(message, type) {
+                        if (!notifBox) return;
+                        notifBox.textContent = message;
+                        notifBox.classList.remove('hidden', 'bg-rose-50', 'border-rose-200', 'text-rose-700', 'bg-emerald-50', 'border-emerald-200', 'text-emerald-700');
+                        if (type === 'error') {
+                            notifBox.classList.add('bg-rose-50', 'border-rose-200', 'text-rose-700');
+                        } else {
+                            notifBox.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-700');
+                        }
+                    }
+
+                    function hideTrendNotification() {
+                        if (!notifBox) return;
+                        notifBox.classList.add('hidden');
+                        notifBox.textContent = '';
+                    }
+
+                    function renderTrendRincian(items) {
+                        if (!rincianBox) return;
+                        rincianBox.innerHTML = '';
+                        if (!items || items.length === 0) {
+                            const span = document.createElement('span');
+                            span.className = 'text-[11px] text-slate-400';
+                            span.textContent = 'Tidak ada rincian periode untuk ditampilkan.';
+                            rincianBox.appendChild(span);
+                            return;
+                        }
+                        items.forEach(function (item) {
+                            const chip = document.createElement('div');
+                            chip.className = 'inline-flex items-center gap-1.5 rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1 text-[11px] text-slate-700';
+
+                            const labelEl = document.createElement('span');
+                            labelEl.className = 'font-semibold text-slate-800';
+                            labelEl.textContent = `${item.label}:`;
+
+                            const countEl = document.createElement('span');
+                            countEl.className = 'font-extrabold text-[#1F3A5F]';
+                            countEl.textContent = `${item.jumlah} laporan`;
+
+                            chip.appendChild(labelEl);
+                            chip.appendChild(countEl);
+                            rincianBox.appendChild(chip);
+                        });
+                    }
+
+                    async function fetchAndUpdateTrend() {
+                        const params = new URLSearchParams();
+                        if (periodeSelect && periodeSelect.value) {
+                            params.set('periode', periodeSelect.value);
+                        }
+                        if (tglMulaiInput && tglMulaiInput.value) {
+                            params.set('tanggal_mulai', tglMulaiInput.value);
+                        }
+                        if (tglAkhirInput && tglAkhirInput.value) {
+                            params.set('tanggal_akhir', tglAkhirInput.value);
+                        }
+
+                        // Teruskan flag simulasi error bila ada pada URL (untuk pengujian TC04-12)
+                        const currentParams = new URLSearchParams(window.location.search);
+                        if (currentParams.get('simulate_db_error')) {
+                            params.set('simulate_db_error', currentParams.get('simulate_db_error'));
+                        }
+
+                        const endpoint = `{{ route('dashboard.grafik-tren') }}?${params.toString()}`;
+
+                        try {
+                            const response = await fetch(endpoint, {
+                                headers: {
+                                    'Accept': 'application/json',
+                                    'X-Requested-With': 'XMLHttpRequest',
+                                }
+                            });
+
+                            const payload = await response.json();
+
+                            if (!response.ok || !payload.success) {
+                                showTrendNotification(payload.message || 'Gagal memuat data grafik tren.', 'error');
+                                if (emptyBox) emptyBox.classList.add('hidden');
+                                if (chartWrapper) chartWrapper.classList.add('opacity-40');
+                                return;
+                            }
+
+                            const data = payload.data;
+                            trendData = data;
+
+                            if (badgePeriode) badgePeriode.textContent = `Periode: ${data.periode_label}`;
+                            if (badgeTotal) badgeTotal.textContent = `Total Aduan: ${data.total_laporan} Laporan`;
+
+                            if (ctxTrend) {
+                                ctxTrend.dataset.periode = data.periode;
+                                ctxTrend.dataset.total = String(data.total_laporan);
+                                ctxTrend.dataset.labels = JSON.stringify(data.labels || []);
+                                ctxTrend.dataset.masuk = JSON.stringify(data.masuk || []);
+                            }
+
+                            if (trendChart) {
+                                trendChart.data.labels = data.labels || [];
+                                trendChart.data.datasets[0].data = data.masuk || [];
+                                trendChart.data.datasets[1].data = data.selesai || [];
+                                trendChart.options.scales.x.title.text = `Waktu (${data.periode_label})`;
+                                trendChart.update();
+                            }
+
+                            renderTrendRincian(data.items || []);
+
+                            if (data.is_empty) {
+                                hideTrendNotification();
+                                if (emptyBox) emptyBox.classList.remove('hidden');
+                                if (chartWrapper) chartWrapper.classList.add('opacity-40');
+                            } else {
+                                if (emptyBox) emptyBox.classList.add('hidden');
+                                if (chartWrapper) chartWrapper.classList.remove('opacity-40');
+                                showTrendNotification(payload.message || `Grafik tren periode ${data.periode_label} berhasil dimuat.`, 'success');
+                            }
+
+                            // Sinkronkan URL tanpa reload halaman
+                            const nextUrl = new URL(window.location.href);
+                            nextUrl.searchParams.set('periode', data.periode);
+                            if (data.tanggal_mulai) {
+                                nextUrl.searchParams.set('tanggal_mulai', data.tanggal_mulai);
+                            } else {
+                                nextUrl.searchParams.delete('tanggal_mulai');
+                            }
+                            if (data.tanggal_akhir) {
+                                nextUrl.searchParams.set('tanggal_akhir', data.tanggal_akhir);
+                            } else {
+                                nextUrl.searchParams.delete('tanggal_akhir');
+                            }
+                            window.history.replaceState({}, '', nextUrl.toString());
+                        } catch (err) {
+                            showTrendNotification('Data grafik tren gagal dimuat karena gangguan koneksi database. Silakan coba kembali.', 'error');
+                        }
+                    }
+
+                    if (trendForm) {
+                        trendForm.addEventListener('submit', function (e) {
+                            e.preventDefault();
+                            fetchAndUpdateTrend();
+                        });
+                    }
+
+                    if (periodeSelect) {
+                        periodeSelect.addEventListener('change', function () {
+                            fetchAndUpdateTrend();
+                        });
+                    }
+
+                    if (btnResetTren) {
+                        btnResetTren.addEventListener('click', function () {
+                            if (periodeSelect) periodeSelect.value = 'bulanan';
+                            if (tglMulaiInput) tglMulaiInput.value = '';
+                            if (tglAkhirInput) tglAkhirInput.value = '';
+                            fetchAndUpdateTrend();
+                        });
+                    }
+
+                    if (typeof Chart === 'undefined') return;
 
                     // Chart 2: Category Distribution (Doughnut)
                     const catData = @js($categoryDistribution);

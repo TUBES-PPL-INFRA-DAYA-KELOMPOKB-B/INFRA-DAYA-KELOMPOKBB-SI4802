@@ -47,10 +47,13 @@ abstract class DuskTestCase extends BaseTestCase
             ]);
         })->all());
 
+        $localAppData = getenv('LOCALAPPDATA');
         if (file_exists('C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe')) {
             $options->setBinary('C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe');
         } elseif (file_exists('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe')) {
             $options->setBinary('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe');
+        } elseif ($localAppData && file_exists($localAppData . '\\Google\\Chrome\\Application\\chrome.exe')) {
+            $options->setBinary($localAppData . '\\Google\\Chrome\\Application\\chrome.exe');
         }
 
         return RemoteWebDriver::create(
