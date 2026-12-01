@@ -78,6 +78,11 @@ class User extends Authenticatable
         return $this->hasMany(DisposisiPenugasan::class, 'petugas_id');
     }
 
+    public function upvotes(): HasMany
+    {
+        return $this->hasMany(Upvote::class, 'warga_id');
+    }
+
     public function laporanKerusakan(): HasMany
     {
         return $this->hasMany(LaporanKerusakan::class, 'warga_id');

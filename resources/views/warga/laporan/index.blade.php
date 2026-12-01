@@ -114,6 +114,7 @@
                                     Lihat Detail &rarr;
                                 </a>
                             </div>
+                            <x-upvote-button :laporan="$laporan" compact />
                         </div>
                     </x-card>
                 @endforeach

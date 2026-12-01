@@ -16,6 +16,7 @@ use App\Http\Controllers\KomentarController;
 use App\Http\Controllers\NotifikasiController;
 use App\Http\Controllers\Petugas\TugasController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\Publik\LaporanPublikController;
 use App\Http\Controllers\Publik\PetaPublikController;
 use App\Http\Controllers\Publik\TrackingController;
 use App\Http\Controllers\StorageFileController;

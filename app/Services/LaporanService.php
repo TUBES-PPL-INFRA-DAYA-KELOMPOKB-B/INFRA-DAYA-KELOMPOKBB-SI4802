@@ -49,6 +49,8 @@ class LaporanService
         $filteredStatus = in_array($status, $validStatuses, true) ? $status : null;
 
         return LaporanKerusakan::with(['kelurahan.kecamatan', 'kategori'])
+            ->withCount('upvotes')
+            ->withExists(['upvotes as user_has_upvoted' => fn ($q) => $q->where('warga_id', $wargaId)])
             ->where('warga_id', $wargaId)
             ->when($filteredStatus, function ($query, $filteredStatus) {
                 $query->where('status', $filteredStatus);
