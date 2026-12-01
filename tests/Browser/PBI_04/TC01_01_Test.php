@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Browser;
+namespace Tests\Browser\PBI_04;
 
 use App\Models\User;
 use Laravel\Dusk\Browser;
@@ -15,28 +15,31 @@ class TC01_01_Test extends DuskTestCase
 {
     public function test_tc01_01(): void
     {
+        User::where('name', 'like', 'AAA%')->delete();
+
         $admin = User::factory()->create([
+            'name' => 'Admin A1 [TC01-01]',
             'email' => 'admin.tc0101.'.uniqid().'@dsdabm.bandung.go.id',
             'role' => 'admin',
             'is_active' => true,
         ]);
 
         $u1 = User::factory()->create([
-            'name' => 'AAA Budi Santoso',
+            'name' => 'AAA Budi Santoso [TC01-01]',
             'email' => 'budi.tc0101.'.uniqid().'@bandung.go.id',
             'role' => 'petugas',
             'is_active' => true,
         ]);
 
         $u2 = User::factory()->create([
-            'name' => 'AAA Siti Aminah',
+            'name' => 'AAA Siti Aminah [TC01-01]',
             'email' => 'siti.tc0101.'.uniqid().'@gmail.com',
             'role' => 'warga',
             'is_active' => true,
         ]);
 
         $u3 = User::factory()->create([
-            'name' => 'AAA Ujang Teknisi',
+            'name' => 'AAA Ujang Teknisi [TC01-01]',
             'email' => 'ujang.tc0101.'.uniqid().'@dsdabm.bandung.go.id',
             'role' => 'petugas',
             'is_active' => true,

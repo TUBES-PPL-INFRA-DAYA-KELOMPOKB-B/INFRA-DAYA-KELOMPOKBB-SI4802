@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Browser;
+namespace Tests\Browser\PBI_06;
 
 use App\Models\User;
 use App\Models\UserLog;
@@ -17,15 +17,15 @@ class TC_LOG_02_Test extends DuskTestCase
     public function test_tc_log_02(): void
     {
         $a1 = User::factory()->create([
-            'name' => 'Admin Aktivator A1',
-            'email' => 'admin.a1.act.'.uniqid().'@dsdabm.bandung.go.id',
+            'name' => 'Admin A1 [TC-LOG-02]',
+            'email' => 'admin.a1.tclog02.'.uniqid().'@dsdabm.bandung.go.id',
             'role' => 'admin',
             'is_active' => true,
         ]);
 
         $k2 = User::factory()->create([
-            'name' => 'Pegawai K2 Nonaktif',
-            'email' => 'k2.nonaktif.'.uniqid().'@dsdabm.bandung.go.id',
+            'name' => 'Pegawai K2 Aktif [TC-LOG-02]',
+            'email' => 'k2.aktif.tclog02.'.uniqid().'@dsdabm.bandung.go.id',
             'role' => 'petugas',
             'is_active' => false,
             'deactivated_at' => now()->subDay(),
@@ -55,5 +55,13 @@ class TC_LOG_02_Test extends DuskTestCase
             'target_user_id' => $k2->id,
             'action' => 'account_activated',
         ]);
+
+        $logs = UserLog::where('actor_id', $a1->id)
+            ->where('target_user_id', $k2->id)
+            ->where('action', 'account_activated')
+            ->get();
+
+        $this->assertCount(1, $logs);
+        $this->assertNotNull($logs->first()->created_at);
     }
 }

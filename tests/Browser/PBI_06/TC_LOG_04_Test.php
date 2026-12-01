@@ -1,9 +1,8 @@
 <?php
 
-namespace Tests\Browser;
+namespace Tests\Browser\PBI_06;
 
 use App\Models\User;
-use App\Models\UserLog;
 use App\Services\UserLogService;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
@@ -18,26 +17,34 @@ class TC_LOG_04_Test extends DuskTestCase
     public function test_tc_log_04(): void
     {
         $a1 = User::factory()->create([
+            'name' => 'Admin A1 [TC-LOG-04]',
             'email' => 'admin.tclog04.'.uniqid().'@dsdabm.bandung.go.id',
             'role' => 'admin',
             'is_active' => true,
         ]);
 
         $u1 = User::factory()->create([
-            'name' => 'Target Aktivasi Akun',
-            'email' => 'target.act.'.uniqid().'@gmail.com',
+            'name' => 'Target Aktivasi [TC-LOG-04]',
+            'email' => 'target.act.tclog04.'.uniqid().'@gmail.com',
         ]);
 
         $u2 = User::factory()->create([
-            'name' => 'Target Peran Diubah',
-            'email' => 'target.role.'.uniqid().'@gmail.com',
+            'name' => 'Target Mutasi [TC-LOG-04]',
+            'email' => 'target.role.tclog04.'.uniqid().'@gmail.com',
+        ]);
+
+        $u3 = User::factory()->create([
+            'name' => 'Target Aktivasi Terbaru [TC-LOG-04]',
+            'email' => 'target.latest.tclog04.'.uniqid().'@gmail.com',
         ]);
 
         $logService = app(UserLogService::class);
-        $logService->log('account_activated', $u1->id, ['is_active' => false], ['is_active' => true], 'Pengaktifan kembali akun', $a1->id);
+        $olderLog = $logService->log('account_activated', $u1->id, ['is_active' => false], ['is_active' => true], 'Pengaktifan kembali akun', $a1->id);
+        $olderLog->update(['created_at' => now()->subMinute()]);
         $logService->log('role_changed', $u2->id, ['role' => 'warga'], ['role' => 'petugas'], 'Promosi staf', $a1->id);
+        $logService->log('account_activated', $u3->id, ['is_active' => false], ['is_active' => true], 'Pengaktifan akun terbaru', $a1->id);
 
-        $this->browse(function (Browser $browser) use ($a1, $u1, $u2) {
+        $this->browse(function (Browser $browser) use ($a1, $u1, $u3) {
             $browser->loginAs($a1)
                 ->visit(route('admin.user-logs.index'))
                 ->assertSee('Log Aktivitas Akun')
@@ -46,6 +53,7 @@ class TC_LOG_04_Test extends DuskTestCase
                 ->waitForText('Aktivasi Akun')
                 ->assertSee('Aktivasi Akun')
                 ->assertSee($u1->name)
+                ->assertSeeInOrder([$u3->name, $u1->name])
                 ->assertDontSee('Promosi staf');
         });
     }

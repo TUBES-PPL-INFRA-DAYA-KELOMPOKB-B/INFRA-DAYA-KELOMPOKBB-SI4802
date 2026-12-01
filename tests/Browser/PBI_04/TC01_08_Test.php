@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Browser;
+namespace Tests\Browser\PBI_04;
 
 use App\Models\KategoriInfrastruktur;
 use App\Models\Kelurahan;
@@ -18,14 +18,15 @@ class TC01_08_Test extends DuskTestCase
     public function test_tc01_08(): void
     {
         $admin = User::factory()->create([
+            'name' => 'Admin A1 [TC01-08]',
             'email' => 'admin.tc0108.'.uniqid().'@dsdabm.bandung.go.id',
             'role' => 'admin',
             'is_active' => true,
         ]);
 
         $u2 = User::factory()->create([
-            'name' => 'Siti Punya Laporan',
-            'email' => 'siti.transaksi.'.uniqid().'@gmail.com',
+            'name' => 'Siti Punya Laporan [TC01-08]',
+            'email' => 'siti.laporan.tc0108.'.uniqid().'@gmail.com',
             'role' => 'warga',
         ]);
 

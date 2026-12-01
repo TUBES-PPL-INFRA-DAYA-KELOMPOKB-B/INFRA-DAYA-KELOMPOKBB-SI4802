@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Browser;
+namespace Tests\Browser\PBI_06;
 
 use App\Models\User;
 use App\Services\UserLogService;
@@ -19,14 +19,15 @@ class TC_LOG_05_Test extends DuskTestCase
     public function test_tc_log_05(): void
     {
         $a1 = User::factory()->create([
+            'name' => 'Admin A1 [TC-LOG-05]',
             'email' => 'admin.tclog05.'.uniqid().'@dsdabm.bandung.go.id',
             'role' => 'admin',
             'is_active' => true,
         ]);
 
         $k1 = User::factory()->create([
-            'name' => 'Karyawan K1 Rollback Test',
-            'email' => 'k1.rollback.'.uniqid().'@dsdabm.bandung.go.id',
+            'name' => 'Karyawan Rollback [TC-LOG-05]',
+            'email' => 'k1.rollback.tclog05.'.uniqid().'@dsdabm.bandung.go.id',
             'role' => 'petugas',
             'is_active' => true,
         ]);

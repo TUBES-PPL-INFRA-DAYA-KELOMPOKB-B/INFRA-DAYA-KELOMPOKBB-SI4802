@@ -2,14 +2,15 @@
 
 namespace App\Services;
 
+use App\Models\User;
 use App\Models\UserLog;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 class UserLogService
 {
     /**
-     * AC 6.2, 6.3, 6.6: Mencatat log audit aktivitas akun pengguna.
-     * Menjamin keamanan data sensitif (password/hash tidak pernah dicatat).
+     * [PBI-06 / AC 6.2, 6.3, 6.6 & TC-LOG-01, TC-LOG-02] Engine Pencatat Log Audit Aktivitas Akun Pengguna.
+     * Menerapkan prinsip Append-Only dan sanitasi data sensitif (password/hash tidak pernah dicatat).
      */
     public function log(
         string $action,
@@ -19,9 +20,23 @@ class UserLogService
         ?string $reason = null,
         ?int $actorId = null
     ): UserLog {
-        $actorId = $actorId ?? auth()->id();
+        // Tentukan actor_id (jika login_failed, actor_id tidak boleh mengambil dari sesi yang belum valid)
+        if ($action === 'login_failed') {
+            $actorId = null;
+        } else {
+            $actorId = $actorId ?? auth()->id();
+        }
 
-        // AC 6.6: Sanitasi data sensitif
+        // Validasi Foreign Key MySQL (phpMyAdmin): Pastikan ID ada di tabel users agar tidak terjadi constraint violation
+        if ($actorId !== null && ! User::where('id', $actorId)->exists()) {
+            $actorId = null;
+        }
+
+        if ($targetUserId !== null && ! User::where('id', $targetUserId)->exists()) {
+            $targetUserId = null;
+        }
+
+        // [PBI-06 / AC 6.6] Sanitasi data sensitif: hapus password dari log sebelum disimpan ke database
         if ($oldValue) {
             unset($oldValue['password'], $oldValue['remember_token']);
         }
@@ -29,6 +44,7 @@ class UserLogService
             unset($newValue['password'], $newValue['password_confirmation'], $newValue['remember_token']);
         }
 
+        // [PBI-06] Simpan jejak audit: Aktor, Target, Nilai Sebelum vs Sesudah, IP Client, dan Waktu Server
         return UserLog::create([
             'actor_id' => $actorId,
             'target_user_id' => $targetUserId,
@@ -42,7 +58,8 @@ class UserLogService
     }
 
     /**
-     * AC 6.4, 6.6: Mendapatkan daftar log berpaginasi dengan filter urutan terbaru, aksi, user, pencarian nama/email, dan rentang tanggal.
+     * [PBI-06 / AC 6.4, 6.6 & TC-LOG-04] Mendapatkan daftar log audit berpaginasi.
+     * Mendukung multi-filter: Jenis Aksi, Target Pengguna, Rentang Tanggal, dan Pencarian Nama/Email.
      */
     public function getPaginatedLogs(
         ?string $action = null,

@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Browser;
+namespace Tests\Browser\PBI_04;
 
 use App\Models\User;
 use Laravel\Dusk\Browser;
@@ -16,17 +16,19 @@ class TC01_04_Test extends DuskTestCase
     public function test_tc01_04(): void
     {
         $admin = User::factory()->create([
+            'name' => 'Admin A1 [TC01-04]',
             'email' => 'admin.tc0104.'.uniqid().'@dsdabm.bandung.go.id',
             'role' => 'admin',
             'is_active' => true,
         ]);
 
-        $uniqueEmail = 'rudi.'.uniqid().'@bandung.go.id';
+        $rudiName = 'Rudi [TC01-04]';
+        $uniqueEmail = 'rudi.tc0104.'.uniqid().'@bandung.go.id';
 
-        $this->browse(function (Browser $browser) use ($admin, $uniqueEmail) {
+        $this->browse(function (Browser $browser) use ($admin, $rudiName, $uniqueEmail) {
             $browser->loginAs($admin)
                 ->visit(route('admin.users.create'))
-                ->type('name', 'Rudi')
+                ->type('name', $rudiName)
                 ->type('email', $uniqueEmail)
                 ->type('phone', '08123456789')
                 ->select('role', 'petugas')
@@ -35,15 +37,15 @@ class TC01_04_Test extends DuskTestCase
                 ->click('@submit-btn')
                 ->waitForLocation('/admin/users')
                 ->assertSee('berhasil ditambahkan')
-                ->type('@search-input', 'Rudi')
+                ->type('@search-input', 'TC01-04')
                 ->click('@search-btn')
-                ->waitForText('Rudi')
-                ->assertSee('Rudi')
+                ->waitForText($rudiName)
+                ->assertSee($rudiName)
                 ->assertSee($uniqueEmail);
         });
 
         $this->assertDatabaseHas('users', [
-            'name' => 'Rudi',
+            'name' => $rudiName,
             'email' => $uniqueEmail,
             'is_active' => true,
         ]);

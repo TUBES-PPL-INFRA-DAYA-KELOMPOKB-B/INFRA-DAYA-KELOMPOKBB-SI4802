@@ -74,7 +74,7 @@ Route::middleware('auth')->group(function () {
         Route::get('user-logs', [UserLogController::class, 'index'])->name('user-logs.index');
         Route::resource('users', UserController::class);
         Route::resource('kategori', KategoriController::class)->except(['show']);
-
+ 
         // PBI-17: Kelola Petugas Lapangan (IFD-18)
         Route::get('/petugas', [PetugasController::class, 'index'])->name('petugas.index');
         Route::get('/petugas/create', [PetugasController::class, 'create'])->name('petugas.create');

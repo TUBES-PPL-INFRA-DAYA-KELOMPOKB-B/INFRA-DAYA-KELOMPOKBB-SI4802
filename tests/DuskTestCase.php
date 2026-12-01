@@ -18,14 +18,21 @@ abstract class DuskTestCase extends BaseTestCase
     public static function prepare(): void
     {
         if (! static::runningInSail()) {
-            $connection = @fsockopen('127.0.0.1', 9515);
+            $isAlive = false;
+            $connection = @fsockopen('127.0.0.1', 9515, $errno, $errstr, 1);
             if (is_resource($connection)) {
                 fclose($connection);
-
-                return;
+                $ctx = stream_context_create(['http' => ['timeout' => 1]]);
+                $status = @file_get_contents('http://127.0.0.1:9515/status', false, $ctx);
+                if ($status && str_contains($status, 'ready')) {
+                    $isAlive = true;
+                }
             }
 
-            static::startChromeDriver(['--port=9515']);
+            if (! $isAlive) {
+                static::startChromeDriver(['--port=9515']);
+                usleep(600000); // 600ms agar ChromeDriver siap melayani request
+            }
         }
     }
 
@@ -53,12 +60,28 @@ abstract class DuskTestCase extends BaseTestCase
             $options->setBinary('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe');
         }
 
-        return RemoteWebDriver::create(
-            $_ENV['DUSK_DRIVER_URL'] ?? env('DUSK_DRIVER_URL') ?? 'http://localhost:9515',
-            DesiredCapabilities::chrome()->setCapability(
-                ChromeOptions::CAPABILITY, $options
-            )
+        $url = $_ENV['DUSK_DRIVER_URL'] ?? env('DUSK_DRIVER_URL') ?? 'http://localhost:9515';
+        $capabilities = DesiredCapabilities::chrome()->setCapability(
+            ChromeOptions::CAPABILITY, $options
         );
+
+        for ($attempt = 1; $attempt <= 3; $attempt++) {
+            try {
+                return RemoteWebDriver::create($url, $capabilities);
+            } catch (\Throwable $e) {
+                if ($attempt === 3) {
+                    throw $e;
+                }
+                try {
+                    static::startChromeDriver(['--port=9515']);
+                } catch (\Throwable $t) {
+                    // ignore jika sudah running
+                }
+                usleep(1000000); // jeda 1 detik sebelum percobaan berikutnya
+            }
+        }
+
+        return RemoteWebDriver::create($url, $capabilities);
     }
 
     /**
@@ -88,5 +111,20 @@ abstract class DuskTestCase extends BaseTestCase
                 $browsers[0]->pause($endPause);
             }
         });
+    }
+
+    /**
+     * Tutup browser secara bersih setelah setiap test method selesai
+     * untuk mencegah kebocoran sesi, tab gantung, atau crash ChromeDriver di Windows.
+     */
+    protected function tearDown(): void
+    {
+        parent::tearDown();
+
+        try {
+            static::closeAll();
+        } catch (\Throwable $e) {
+            // Abaikan jika browser sudah tertutup
+        }
     }
 }

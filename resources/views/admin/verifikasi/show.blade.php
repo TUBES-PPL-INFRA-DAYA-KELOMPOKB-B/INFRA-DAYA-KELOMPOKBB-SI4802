@@ -33,8 +33,11 @@
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
-            <!-- Kolom Kiri: Informasi Detail Laporan & Bukti (PBI-14) -->
+            <!-- Kolom Kiri: Linimasa Status, Informasi Detail Laporan & Bukti (PBI-14 & PBI-25) -->
             <div class="lg:col-span-2 space-y-5">
+
+                <!-- PBI-25: Komponen Linimasa Status (Timeline Stepper) -->
+                <x-timeline-status :laporan="$laporan" :timeline="$timeline" />
 
                 <!-- Kartu Informasi Detail Laporan -->
                 <x-card class="p-6 space-y-5">

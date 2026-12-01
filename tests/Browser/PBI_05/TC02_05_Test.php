@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Browser;
+namespace Tests\Browser\PBI_05;
 
 use App\Models\User;
 use Laravel\Dusk\Browser;
@@ -15,8 +15,8 @@ class TC02_05_Test extends DuskTestCase
     public function test_tc02_05(): void
     {
         $u1 = User::factory()->create([
-            'name' => 'Warga Akses Terlarang',
-            'email' => 'warga.tc0205.'.uniqid().'@gmail.com',
+            'name' => 'Warga Terlarang [TC02-05]',
+            'email' => 'warga.terlarang.tc0205.'.uniqid().'@gmail.com',
             'role' => 'warga',
             'is_active' => true,
         ]);

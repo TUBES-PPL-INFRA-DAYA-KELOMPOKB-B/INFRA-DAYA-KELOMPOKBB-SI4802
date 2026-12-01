@@ -138,10 +138,32 @@ class SlowBrowser extends Browser
         return $result;
     }
 
+    public function assertSeeInOrder(array $texts, $ignoreCase = false)
+    {
+        $body = $this->driver->findElement(\Facebook\WebDriver\WebDriverBy::tagName('body'))->getText();
+        $offset = 0;
+        foreach ($texts as $text) {
+            $pos = $ignoreCase ? mb_stripos($body, $text, $offset) : mb_strpos($body, $text, $offset);
+            \PHPUnit\Framework\Assert::assertNotFalse($pos, "Did not see expected text [{$text}] in order.");
+            $offset = $pos + mb_strlen($text);
+        }
+        $this->slowMo(400);
+        return $this;
+    }
+
     public function assertPathIs($path)
     {
         $result = parent::assertPathIs($path);
         $this->slowMo(400);
         return $result;
+    }
+
+    public function storeConsoleLog($name)
+    {
+        try {
+            return parent::storeConsoleLog($name);
+        } catch (\Throwable $e) {
+            return $this;
+        }
     }
 }

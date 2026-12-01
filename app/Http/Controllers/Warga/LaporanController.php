@@ -7,6 +7,7 @@ use App\Http\Requests\Warga\LaporanKerusakanRequest;
 use App\Models\LaporanKerusakan;
 use App\Services\KategoriService;
 use App\Services\LaporanService;
+use App\Services\TimelineService;
 use App\Services\WilayahService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,6 +20,7 @@ class LaporanController extends Controller
         protected LaporanService $laporanService,
         protected WilayahService $wilayahService,
         protected KategoriService $kategoriService,
+        protected TimelineService $timelineService,
     ) {}
 
     public function index(Request $request): View
@@ -62,7 +64,9 @@ class LaporanController extends Controller
             'umpanBalik',
         ]);
 
-        return view('warga.laporan.show', compact('laporan'));
+        $timeline = $this->timelineService->buildTimeline($laporan);
+
+        return view('warga.laporan.show', compact('laporan', 'timeline'));
     }
 
     public function edit(LaporanKerusakan $laporan): View

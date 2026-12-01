@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Browser;
+namespace Tests\Browser\PBI_06;
 
 use App\Models\User;
 use App\Models\UserLog;
@@ -17,15 +17,15 @@ class TC_LOG_01_Test extends DuskTestCase
     public function test_tc_log_01(): void
     {
         $a1 = User::factory()->create([
-            'name' => 'Admin Aktor A1',
-            'email' => 'admin.a1.'.uniqid().'@dsdabm.bandung.go.id',
+            'name' => 'Admin A1 [TC-LOG-01]',
+            'email' => 'admin.a1.tclog01.'.uniqid().'@dsdabm.bandung.go.id',
             'role' => 'admin',
             'is_active' => true,
         ]);
 
         $k1 = User::factory()->create([
-            'name' => 'Pegawai K1 Aktif',
-            'email' => 'k1.aktif.'.uniqid().'@dsdabm.bandung.go.id',
+            'name' => 'Pegawai K1 Nonaktif [TC-LOG-01]',
+            'email' => 'k1.nonaktif.tclog01.'.uniqid().'@dsdabm.bandung.go.id',
             'role' => 'petugas',
             'is_active' => true,
         ]);
@@ -54,5 +54,10 @@ class TC_LOG_01_Test extends DuskTestCase
             'target_user_id' => $k1->id,
             'action' => 'account_deactivated',
         ]);
+
+        $this->assertSame(1, UserLog::where('actor_id', $a1->id)
+            ->where('target_user_id', $k1->id)
+            ->where('action', 'account_deactivated')
+            ->count());
     }
 }
