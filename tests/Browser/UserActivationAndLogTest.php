@@ -5,7 +5,7 @@ namespace Tests\Browser;
 use App\Models\User;
 use App\Models\UserLog;
 use App\Services\UserLogService;
-use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Tests\PreservedDatabaseMigrations;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
@@ -17,7 +17,7 @@ use Tests\DuskTestCase;
  */
 class UserActivationAndLogTest extends DuskTestCase
 {
-    use DatabaseMigrations;
+    use PreservedDatabaseMigrations;
 
     private function loginAsAdmin(Browser $browser): User
     {

@@ -225,6 +225,25 @@ class KecamatanTest extends TestCase
     }
 
     /**
+     * TC01-13 [Exception]: Mutasi Update/Delete terhadap ID kecamatan tidak ada (KEC_X) menghasilkan 404.
+     */
+    public function test_tc01_13_mutasi_target_id_tidak_ada_menghasilkan_404(): void
+    {
+        $targetIdTidakAda = 999999;
+
+        // PUT terhadap ID 999999
+        $resPut = $this->actingAs($this->admin)->put(route('admin.kecamatan.update', $targetIdTidakAda), [
+            'kode_kecamatan' => '327388',
+            'nama_kecamatan' => 'Kecamatan Fiktif',
+        ]);
+        $resPut->assertNotFound();
+
+        // DELETE terhadap ID 999999
+        $resDelete = $this->actingAs($this->admin)->delete(route('admin.kecamatan.destroy', $targetIdTidakAda));
+        $resDelete->assertNotFound();
+    }
+
+    /**
      * AC / FR-03-01: Seeder menghasilkan 30 kecamatan di Kota Bandung.
      */
     public function test_seeder_creates_30_kecamatan(): void

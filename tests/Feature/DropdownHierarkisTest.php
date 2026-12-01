@@ -144,13 +144,16 @@ class DropdownHierarkisTest extends TestCase
     }
 
     /**
-     * Tamu/pengguna belum login dialihkan ke halaman login saat mencoba mengakses halaman pilih wilayah.
+     * Tamu/pengguna belum login dapat mengakses halaman pilih wilayah untuk membuat laporan.
      */
-    public function test_guest_is_redirected_to_login(): void
+    public function test_guest_can_access_pilih_wilayah_page(): void
     {
+        $this->seed(WilayahSeeder::class);
+
         $response = $this->get(route('warga.laporan.pilih-wilayah'));
 
-        $response->assertRedirect(route('login'));
+        $response->assertOk()
+            ->assertSee('Pilih wilayah kerusakan');
     }
 
     /**

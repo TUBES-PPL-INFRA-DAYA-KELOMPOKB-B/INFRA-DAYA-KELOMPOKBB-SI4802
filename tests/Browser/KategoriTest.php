@@ -4,7 +4,7 @@ namespace Tests\Browser;
 
 use App\Models\KategoriInfrastruktur;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Tests\PreservedDatabaseMigrations;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
 
@@ -13,7 +13,7 @@ use Tests\DuskTestCase;
  */
 class KategoriTest extends DuskTestCase
 {
-    use DatabaseMigrations;
+    use PreservedDatabaseMigrations;
 
     private function loginAsAdmin(Browser $browser): User
     {

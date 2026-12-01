@@ -5,7 +5,7 @@ namespace Tests\Browser;
 use App\Models\Kecamatan;
 use App\Models\Kelurahan;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Tests\PreservedDatabaseMigrations;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
 
@@ -14,7 +14,7 @@ use Tests\DuskTestCase;
  */
 class WilayahTest extends DuskTestCase
 {
-    use DatabaseMigrations;
+    use PreservedDatabaseMigrations;
 
     /** Helper: buat admin dan login langsung di browser */
     private function loginAsAdmin(Browser $browser): User
