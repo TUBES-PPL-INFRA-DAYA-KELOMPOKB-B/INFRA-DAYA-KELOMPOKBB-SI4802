@@ -479,7 +479,9 @@ class PetugasService
             throw new HttpException(422, 'Tugas ini sudah selesai atau tidak dapat diselesaikan kembali.');
         }
 
-        $path = FileUploadService::storePublicFile($fotoSesudah, 'laporan/sesudah');
+        $path = $fotoSesudah
+            ? FileUploadService::storePublicFile($fotoSesudah, 'laporan/sesudah')
+            : ($disposisi->foto_bukti_sesudah ?: $disposisi->hasilPerbaikan?->foto_bukti_sesudah);
 
         return DB::transaction(function () use ($disposisi, $petugasId, $path, $catatanPerbaikan) {
             $now = now();
@@ -497,6 +499,16 @@ class PetugasService
                 'catatan_perbaikan' => $catatanPerbaikan,
                 'selesai_at' => $now,
             ]);
+
+            HasilPerbaikan::updateOrCreate(
+                ['disposisi_id' => $disposisi->id],
+                [
+                    'petugas_id' => $petugasId,
+                    'catatan_perbaikan' => $catatanPerbaikan,
+                    'foto_bukti_sesudah' => $path,
+                    'tanggal_selesai' => $now->toDateString(),
+                ]
+            );
 
             $petugas = User::find($petugasId);
             $namaPetugas = $petugas ? $petugas->name : 'Petugas Lapangan';

@@ -1,4 +1,4 @@
-<x-admin-layout title="Kelola Data Kelurahan" header="Kelola data kelurahan">
+<x-admin-layout title="Kelola Data Kelurahan" header="Kelola Data Kelurahan">
     <div class="space-y-4">
         <!-- Top Title & Subtitle Section -->
         <div>
@@ -6,7 +6,7 @@
                 SPRINT 1 / PBI 02 / ADMIN
             </div>
             <h1 class="text-2xl font-bold text-slate-900 tracking-tight">
-                Kelola data kelurahan
+                Kelola Data Kelurahan
             </h1>
             <p class="text-sm text-slate-500 mt-1">
                 Kelurahan selalu terkait dengan satu kecamatan induk.
@@ -195,7 +195,7 @@
                             dusk="submit-btn"
                             class="w-full sm:w-auto px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors"
                         >
-                            Simpan kelurahan
+                            Simpan Kelurahan
                         </button>
                     </div>
                 </form>

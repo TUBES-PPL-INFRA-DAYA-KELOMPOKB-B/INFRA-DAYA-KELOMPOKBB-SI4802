@@ -60,4 +60,47 @@ abstract class DuskTestCase extends BaseTestCase
             )
         );
     }
+
+    /**
+     * Tentukan apakah jendela browser dimulai dalam keadaan layar penuh (maximized).
+     */
+    protected function shouldStartMaximized(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Deteksi apakah mode headless dimatikan (--browse).
+     */
+    protected function hasHeadlessDisabled(): bool
+    {
+        return parent::hasHeadlessDisabled()
+            || env('DUSK_HEADLESS_DISABLED') === true
+            || env('DUSK_HEADLESS_DISABLED') === 'true'
+            || env('DUSK_BROWSE') === true
+            || env('DUSK_BROWSE') === 'true';
+    }
+
+    /**
+     * Create a new Browser instance.
+     *
+     * Saat dijalankan dengan visual browser (--browse) atau variabel DUSK_SLOW_MS terdefinisi,
+     * sistem secara otomatis menggunakan SlowBrowser agar setiap ketikan, klik, dan navigasi
+     * berjalan dalam mode santai (slow-motion) dan nyaman disimak.
+     *
+     * @param  \Facebook\WebDriver\Remote\RemoteWebDriver  $driver
+     * @return \Laravel\Dusk\Browser
+     */
+    protected function newBrowser($driver)
+    {
+        $slowMs = env('DUSK_SLOW_MS');
+
+        if ($this->hasHeadlessDisabled() || $slowMs !== null) {
+            SlowBrowser::$slowMotionMs = $slowMs !== null ? (int) $slowMs : 1500;
+        } else {
+            SlowBrowser::$slowMotionMs = 0;
+        }
+
+        return new SlowBrowser($driver);
+    }
 }

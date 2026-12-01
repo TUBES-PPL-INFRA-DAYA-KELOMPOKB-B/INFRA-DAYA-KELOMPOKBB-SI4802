@@ -57,46 +57,54 @@ class LaporanService
 
     public function createLaporan(int $wargaId, array $data, UploadedFile $foto): LaporanKerusakan
     {
-        return DB::transaction(function () use ($wargaId, $data, $foto) {
-            $filename = Str::random(40).'.'.$foto->getClientOriginalExtension();
-            $path = $foto->storeAs('laporan/sebelum', $filename, 'public');
+        $filename = Str::random(40).'.'.$foto->getClientOriginalExtension();
+        $path = $foto->storeAs('laporan/sebelum', $filename, 'public');
 
-            $kelurahanId = $data['kelurahan_id'] ?? Kelurahan::value('id');
-            $latitude = (float) ($data['latitude'] ?? -6.91746400);
-            $longitude = (float) ($data['longitude'] ?? 107.61912300);
+        try {
+            return DB::transaction(function () use ($wargaId, $data, $path) {
+                $kelurahanId = $data['kelurahan_id'] ?? Kelurahan::value('id');
+                $latitude = (float) ($data['latitude'] ?? -6.91746400);
+                $longitude = (float) ($data['longitude'] ?? 107.61912300);
 
-            $deskripsi = $data['deskripsi_kondisi'];
-            if (! empty($data['patokan_lokasi']) && ! str_contains($deskripsi, $data['patokan_lokasi'])) {
-                $deskripsi .= "\n[Patokan Lokasi: ".trim($data['patokan_lokasi']).']';
+                $deskripsi = $data['deskripsi_kondisi'];
+                if (! empty($data['patokan_lokasi']) && ! str_contains($deskripsi, $data['patokan_lokasi'])) {
+                    $deskripsi .= "\n[Patokan Lokasi: ".trim($data['patokan_lokasi']).']';
+                }
+
+                // PBI-11 (KF-11.4): Nilai awal prioritas laporan diisi dengan tingkat keparahan default kategori
+                $kategori = KategoriInfrastruktur::find($data['kategori_id']);
+                $prioritasAwal = $kategori?->tingkat_keparahan_default ?? 'sedang';
+
+                $laporan = LaporanKerusakan::create([
+                    'nomor_tiket' => $this->generateNomorTiket(),
+                    'warga_id' => $wargaId,
+                    'kelurahan_id' => $kelurahanId,
+                    'kategori_id' => $data['kategori_id'],
+                    'judul' => $data['judul'],
+                    'deskripsi_kondisi' => $deskripsi,
+                    'latitude' => $latitude,
+                    'longitude' => $longitude,
+                    'foto_bukti_sebelum' => $path,
+                    'status' => 'menunggu_verifikasi',
+                    'prioritas' => $prioritasAwal,
+                ]);
+
+                RiwayatStatus::create([
+                    'laporan_id' => $laporan->id,
+                    'user_id' => $wargaId,
+                    'status' => 'menunggu_verifikasi',
+                    'keterangan' => 'Laporan kerusakan berhasil diajukan oleh pelapor.',
+                ]);
+
+                return $laporan;
+            });
+        } catch (\Throwable $e) {
+            // Bersihkan file foto dari storage jika database gagal menulis (TC07-10)
+            if (Storage::disk('public')->exists($path)) {
+                Storage::disk('public')->delete($path);
             }
-
-            // PBI-11 (KF-11.4): Nilai awal prioritas laporan diisi dengan tingkat keparahan default kategori
-            $kategori = KategoriInfrastruktur::find($data['kategori_id']);
-            $prioritasAwal = $kategori?->tingkat_keparahan_default ?? 'sedang';
-
-            $laporan = LaporanKerusakan::create([
-                'nomor_tiket' => $this->generateNomorTiket(),
-                'warga_id' => $wargaId,
-                'kelurahan_id' => $kelurahanId,
-                'kategori_id' => $data['kategori_id'],
-                'judul' => $data['judul'],
-                'deskripsi_kondisi' => $deskripsi,
-                'latitude' => $latitude,
-                'longitude' => $longitude,
-                'foto_bukti_sebelum' => $path,
-                'status' => 'menunggu_verifikasi',
-                'prioritas' => $prioritasAwal,
-            ]);
-
-            RiwayatStatus::create([
-                'laporan_id' => $laporan->id,
-                'user_id' => $wargaId,
-                'status' => 'menunggu_verifikasi',
-                'keterangan' => 'Laporan kerusakan berhasil diajukan oleh pelapor.',
-            ]);
-
-            return $laporan;
-        });
+            throw $e;
+        }
     }
 
     public function updateLaporan(LaporanKerusakan $laporan, array $data, ?UploadedFile $foto = null): LaporanKerusakan
