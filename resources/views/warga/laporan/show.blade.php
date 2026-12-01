@@ -358,6 +358,11 @@
                 </x-card>
             </div>
         </div>
+
+        <!-- PBI-29: Kolom Komentar & Ketentuan Diskusi -->
+        <div class="pt-2">
+            @include('komentar._thread', ['laporan' => $laporan])
+        </div>
     </div>
 
     @if($laporan->canBeModifiedByWarga())
