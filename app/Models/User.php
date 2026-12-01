@@ -101,6 +101,11 @@ class User extends Authenticatable
         return $this->hasMany(UserLog::class, 'target_user_id')->latest('created_at');
     }
 
+    public function notifikasi(): HasMany
+    {
+        return $this->hasMany(Notifikasi::class, 'user_id')->latest('created_at');
+    }
+
     /**
      * [PBI-04 / IFD-8] Memeriksa apakah pengguna memiliki riwayat transaksi di sistem.
      * Meliputi: laporan yang diajukan warga, tugas disposisi petugas, atau riwayat status.

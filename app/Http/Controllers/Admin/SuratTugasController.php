@@ -4,39 +4,63 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\DisposisiPenugasan;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 
 class SuratTugasController extends Controller
 {
     public function index(Request $request)
     {
-        return app(DisposisiController::class)->index($request);
-    }
+        $search = $request->query('search');
+        $query = DisposisiPenugasan::with(['laporan.kategori', 'laporan.kelurahan.kecamatan', 'petugas']);
 
-    public function show(int $id)
-    {
-        $disposisi = DisposisiPenugasan::with(['petugas', 'laporan.kecamatan', 'laporan.kelurahan', 'laporan.kategori'])->findOrFail($id);
-
-        if (view()->exists('admin.surat-tugas.show')) {
-            return view('admin.surat-tugas.show', compact('disposisi'));
+        if ($search) {
+            $query->where(function ($q) use ($search) {
+                $q->where('nomor_surat_tugas', 'like', "%{$search}%")
+                  ->orWhereHas('laporan', function ($lq) use ($search) {
+                      $lq->where('nomor_tiket', 'like', "%{$search}%");
+                  })
+                  ->orWhereHas('petugas', function ($pq) use ($search) {
+                      $pq->where('name', 'like', "%{$search}%");
+                  });
+            });
         }
 
-        return app(DisposisiController::class)->show($id);
-    }
+        $disposisiList = $query->latest()->paginate(10);
 
-    public function pdf(int $id, Request $request)
-    {
-        return app(DisposisiController::class)->cetakPdf($id, $request);
-    }
-
-    public function cetak(int $id, Request $request)
-    {
-        $disposisi = DisposisiPenugasan::with(['petugas', 'laporan.kecamatan', 'laporan.kelurahan', 'laporan.kategori'])->findOrFail($id);
-
-        if (view()->exists('admin.surat-tugas.cetak')) {
-            return view('admin.surat-tugas.cetak', compact('disposisi'));
+        if (view()->exists('admin.surat-tugas.index')) {
+            return view('admin.surat-tugas.index', compact('disposisiList', 'search'));
         }
 
-        return app(DisposisiController::class)->show($id);
+        return redirect()->route('admin.disposisi.index');
+    }
+
+    public function show($id)
+    {
+        $disposisi = DisposisiPenugasan::with(['laporan.kategori', 'laporan.kelurahan.kecamatan', 'petugas'])->findOrFail($id);
+
+        if (! $disposisi->laporan?->kategori || ! $disposisi->laporan?->latitude) {
+            return redirect()->route('admin.surat-tugas.index')->with('error', 'Kategori Kerusakan dan Koordinat Geografis wajib tersedia.');
+        }
+
+        return view('admin.surat-tugas.show', compact('disposisi'));
+    }
+
+    public function pdf($id)
+    {
+        $disposisi = DisposisiPenugasan::with(['laporan.kategori', 'laporan.kelurahan.kecamatan', 'petugas'])->findOrFail($id);
+
+        if (! $disposisi->laporan?->kategori || ! $disposisi->laporan?->latitude) {
+            return redirect()->route('admin.surat-tugas.index')->with('error', 'Kategori Kerusakan dan Koordinat Geografis wajib tersedia.');
+        }
+
+        $pdf = Pdf::loadView('admin.surat-tugas.pdf', compact('disposisi'));
+        return $pdf->download("surat-tugas-{$disposisi->nomor_surat_tugas}.pdf");
+    }
+
+    public function cetak($id)
+    {
+        $disposisi = DisposisiPenugasan::with(['laporan.kategori', 'laporan.kelurahan.kecamatan', 'petugas'])->findOrFail($id);
+        return view('admin.surat-tugas.cetak', compact('disposisi'));
     }
 }

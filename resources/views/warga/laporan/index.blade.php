@@ -31,6 +31,9 @@
             <a href="{{ route('warga.laporan.saya', ['status' => 'ditolak']) }}" dusk="filter-status-ditolak" class="px-4 py-2 rounded-xl transition-all whitespace-nowrap {{ $status === 'ditolak' ? 'bg-[#1F3A5F] text-white shadow' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200' }}">
                 Ditolak
             </a>
+            <a href="{{ route('warga.laporan.saya', ['status' => 'dibatalkan']) }}" class="px-4 py-2 rounded-xl transition-all whitespace-nowrap {{ $status === 'dibatalkan' ? 'bg-[#1F3A5F] text-white shadow' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200' }}">
+                Dibatalkan
+            </a>
         </div>
 
         <!-- List Laporan -->
@@ -55,6 +58,7 @@
                         'diproses' => 'Diproses',
                         'selesai' => 'Selesai',
                         'ditolak' => 'Ditolak',
+                        'dibatalkan' => 'Dibatalkan',
                     ];
                     $activeLabel = $statusLabels[$status] ?? 'terpilih';
                 @endphp
@@ -80,7 +84,7 @@
                                 <span class="font-mono text-xs font-bold text-[#0E7C86] bg-teal-50 px-2.5 py-1 rounded-md border border-teal-100">
                                     {{ $laporan->nomor_tiket }}
                                 </span>
-                                <x-badge-status :status="$laporan->status" />
+                                <x-badge-status :status="$laporan->status" dusk="status-badge-{{ $laporan->id }}" />
                             </div>
 
                             <h3 class="text-base font-bold text-slate-900 line-clamp-2">

@@ -6,8 +6,10 @@ use Facebook\WebDriver\Chrome\ChromeOptions;
 use Facebook\WebDriver\Remote\DesiredCapabilities;
 use Facebook\WebDriver\Remote\RemoteWebDriver;
 use Illuminate\Support\Collection;
+use Laravel\Dusk\Browser;
 use Laravel\Dusk\TestCase as BaseTestCase;
 use PHPUnit\Framework\Attributes\BeforeClass;
+use Tests\Support\SlowBrowser;
 
 abstract class DuskTestCase extends BaseTestCase
 {
@@ -36,13 +38,81 @@ abstract class DuskTestCase extends BaseTestCase
         }
     }
 
+    public static function stopChromeDriver(): void
+    {
+        // Jangan matikan ChromeDriver antar test class agar koneksi port 9515 di Windows selalu stabil
+    }
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Browser::$supportsRemoteLogs = [];
+
+        if (! Browser::hasMacro('visualLogin')) {
+            Browser::macro('visualLogin', function ($user, string $password = 'password') {
+                /** @var Browser $this */
+                return $this->visit('/login')
+                    ->pause(600)
+                    ->typeSlowly('email', is_string($user) ? $user : $user->email, 100)
+                    ->pause(400)
+                    ->typeSlowly('password', $password, 100)
+                    ->pause(500)
+                    ->click('button[type="submit"]')
+                    ->pause(1200);
+            });
+        }
+    }
+
+    /**
+     * Override runDatabaseMigrations dari trait DatabaseMigrations.
+     * Tidak mendaftarkan migrate:rollback di akhir test agar seluruh tabel tetap terjaga.
+     */
+    public function runDatabaseMigrations()
+    {
+        try {
+            if (\App\Models\Kecamatan::count() < 30) {
+                $this->artisan('migrate');
+                $this->seed(\Database\Seeders\DatabaseSeeder::class);
+            }
+        } catch (\Throwable $e) {
+            $this->artisan('migrate');
+            $this->seed(\Database\Seeders\DatabaseSeeder::class);
+        }
+    }
+
+    /**
+     * Tentukan apakah jendela browser dimulai dalam keadaan layar penuh (maximized).
+     */
+    protected function shouldStartMaximized(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Deteksi apakah mode headless dimatikan.
+     */
+    protected function hasHeadlessDisabled(): bool
+    {
+        if (env('DUSK_HEADLESS', false) === true || (isset($_ENV['DUSK_HEADLESS']) && $_ENV['DUSK_HEADLESS'] === 'true')) {
+            return false;
+        }
+
+        return parent::hasHeadlessDisabled()
+            || env('DUSK_HEADLESS_DISABLED') === true
+            || env('DUSK_HEADLESS_DISABLED') === 'true'
+            || env('DUSK_BROWSE') === true
+            || env('DUSK_BROWSE') === 'true'
+            || true;
+    }
+
     /**
      * Create the RemoteWebDriver instance.
      */
     protected function driver(): RemoteWebDriver
     {
         $options = (new ChromeOptions)->addArguments(collect([
-            $this->shouldStartMaximized() ? '--start-maximized' : '--window-size=1920,1080',
+            '--start-maximized',
             '--disable-search-engine-choice-screen',
             '--disable-smooth-scrolling',
             '--no-sandbox',
@@ -54,13 +124,13 @@ abstract class DuskTestCase extends BaseTestCase
             ]);
         })->all());
 
-        if (file_exists('C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe')) {
-            $options->setBinary('C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe');
-        } elseif (file_exists('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe')) {
+        if (file_exists('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe')) {
             $options->setBinary('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe');
+        } elseif (file_exists('C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe')) {
+            $options->setBinary('C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe');
         }
 
-        $url = $_ENV['DUSK_DRIVER_URL'] ?? env('DUSK_DRIVER_URL') ?? 'http://localhost:9515';
+        $url = $_ENV['DUSK_DRIVER_URL'] ?? env('DUSK_DRIVER_URL') ?? 'http://127.0.0.1:9515';
         $capabilities = DesiredCapabilities::chrome()->setCapability(
             ChromeOptions::CAPABILITY, $options
         );
@@ -92,7 +162,7 @@ abstract class DuskTestCase extends BaseTestCase
      */
     protected function newBrowser($driver)
     {
-        return new \Tests\Support\SlowBrowser($driver);
+        return new SlowBrowser($driver);
     }
 
     /**

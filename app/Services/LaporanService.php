@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\KategoriInfrastruktur;
+use App\Models\Kelurahan;
 use App\Models\LaporanKerusakan;
 use App\Models\RiwayatStatus;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -67,41 +69,62 @@ class LaporanService
 
     public function createLaporan(int $wargaId, array $data, UploadedFile $foto): LaporanKerusakan
     {
-        $path = FileUploadService::storePublicFile($foto, 'laporan/sebelum');
+        $filename = Str::random(40).'.'.$foto->getClientOriginalExtension();
+        $path = $foto->storeAs('laporan/sebelum', $filename, 'public');
 
-        // Retry hingga 3 kali jika terjadi race condition nomor_tiket duplikat saat concurrent insert (AC06-01)
-        for ($attempt = 1; $attempt <= 3; $attempt++) {
-            try {
-                return DB::transaction(function () use ($wargaId, $data, $path) {
-                    $laporan = LaporanKerusakan::create([
-                        'nomor_tiket' => $this->generateNomorTiket(),
-                        'warga_id' => $wargaId,
-                        'kelurahan_id' => $data['kelurahan_id'],
-                        'kategori_id' => $data['kategori_id'],
-                        'judul' => $data['judul'],
-                        'deskripsi_kondisi' => $data['deskripsi_kondisi'],
-                        'latitude' => $data['latitude'],
-                        'longitude' => $data['longitude'],
-                        'foto_bukti_sebelum' => $path,
-                        'status' => 'menunggu_verifikasi',
-                        'prioritas' => 'sedang',
-                    ]);
+        try {
+            // Retry hingga 3 kali jika terjadi race condition nomor_tiket duplikat saat concurrent insert (AC06-01)
+            for ($attempt = 1; $attempt <= 3; $attempt++) {
+                try {
+                    return DB::transaction(function () use ($wargaId, $data, $path) {
+                        $kelurahanId = $data['kelurahan_id'] ?? Kelurahan::value('id');
+                        $latitude = (float) ($data['latitude'] ?? -6.91746400);
+                        $longitude = (float) ($data['longitude'] ?? 107.61912300);
 
-                    RiwayatStatus::create([
-                        'laporan_id' => $laporan->id,
-                        'user_id' => $wargaId,
-                        'status' => 'menunggu_verifikasi',
-                        'keterangan' => 'Laporan kerusakan berhasil diajukan oleh pelapor.',
-                    ]);
+                        $deskripsi = $data['deskripsi_kondisi'];
+                        if (! empty($data['patokan_lokasi']) && ! str_contains($deskripsi, $data['patokan_lokasi'])) {
+                            $deskripsi .= "\n[Patokan Lokasi: ".trim($data['patokan_lokasi']).']';
+                        }
 
-                    return $laporan;
-                });
-            } catch (\Illuminate\Database\QueryException $e) {
-                if ($attempt === 3 || (string) $e->getCode() !== '23000') {
-                    FileUploadService::deletePublicFile($path);
-                    throw $e;
+                        // PBI-11 (KF-11.4): Nilai awal prioritas laporan diisi dengan tingkat keparahan default kategori
+                        $kategori = KategoriInfrastruktur::find($data['kategori_id']);
+                        $prioritasAwal = $kategori?->tingkat_keparahan_default ?? 'sedang';
+
+                        $laporan = LaporanKerusakan::create([
+                            'nomor_tiket' => $this->generateNomorTiket(),
+                            'warga_id' => $wargaId,
+                            'kelurahan_id' => $kelurahanId,
+                            'kategori_id' => $data['kategori_id'],
+                            'judul' => $data['judul'],
+                            'deskripsi_kondisi' => $deskripsi,
+                            'latitude' => $latitude,
+                            'longitude' => $longitude,
+                            'foto_bukti_sebelum' => $path,
+                            'status' => 'menunggu_verifikasi',
+                            'prioritas' => $prioritasAwal,
+                        ]);
+
+                        RiwayatStatus::create([
+                            'laporan_id' => $laporan->id,
+                            'user_id' => $wargaId,
+                            'status' => 'menunggu_verifikasi',
+                            'keterangan' => 'Laporan kerusakan berhasil diajukan oleh pelapor.',
+                        ]);
+
+                        return $laporan;
+                    });
+                } catch (\Illuminate\Database\QueryException $e) {
+                    if ($attempt === 3 || (string) $e->getCode() !== '23000') {
+                        throw $e;
+                    }
                 }
             }
+        } catch (\Throwable $e) {
+            // Bersihkan file foto dari storage jika database gagal menulis (TC07-10)
+            if (Storage::disk('public')->exists($path)) {
+                Storage::disk('public')->delete($path);
+            }
+            throw $e;
         }
 
         throw new \RuntimeException('Gagal membuat nomor tiket unik laporan.');
@@ -109,6 +132,10 @@ class LaporanService
 
     public function updateLaporan(LaporanKerusakan $laporan, array $data, ?UploadedFile $foto = null): LaporanKerusakan
     {
+        if (! $laporan->canBeModifiedByWarga()) {
+            throw new \DomainException('Laporan kerusakan tidak dapat diubah karena status bukan menunggu verifikasi.');
+        }
+
         return DB::transaction(function () use ($laporan, $data, $foto) {
             if ($foto) {
                 if ($laporan->foto_bukti_sebelum) {
@@ -117,13 +144,18 @@ class LaporanService
                 $data['foto_bukti_sebelum'] = FileUploadService::storePublicFile($foto, 'laporan/sebelum');
             }
 
+            $deskripsi = $data['deskripsi_kondisi'];
+            if (! empty($data['patokan_lokasi']) && ! str_contains($deskripsi, $data['patokan_lokasi'])) {
+                $deskripsi .= "\n[Patokan Lokasi: ".trim($data['patokan_lokasi']).']';
+            }
+
             $laporan->update([
-                'kelurahan_id' => $data['kelurahan_id'],
+                'kelurahan_id' => $data['kelurahan_id'] ?? $laporan->kelurahan_id,
                 'kategori_id' => $data['kategori_id'],
                 'judul' => $data['judul'],
-                'deskripsi_kondisi' => $data['deskripsi_kondisi'],
-                'latitude' => $data['latitude'],
-                'longitude' => $data['longitude'],
+                'deskripsi_kondisi' => $deskripsi,
+                'latitude' => (float) $data['latitude'],
+                'longitude' => (float) $data['longitude'],
                 'foto_bukti_sebelum' => $data['foto_bukti_sebelum'] ?? $laporan->foto_bukti_sebelum,
             ]);
 
@@ -138,15 +170,41 @@ class LaporanService
         });
     }
 
-    public function deleteLaporan(LaporanKerusakan $laporan): bool
+    /**
+     * Membatalkan pengajuan laporan oleh pelapor (PBI-9).
+     */
+    public function cancelLaporan(LaporanKerusakan $laporan, string $alasanPembatalan, ?int $userId = null): LaporanKerusakan
     {
-        return DB::transaction(function () use ($laporan) {
+        if (! $laporan->canBeCancelledByWarga()) {
+            throw new \DomainException('Laporan kerusakan tidak dapat dibatalkan karena status bukan menunggu verifikasi.');
+        }
+
+        return DB::transaction(function () use ($laporan, $alasanPembatalan, $userId) {
             if ($laporan->foto_bukti_sebelum) {
                 FileUploadService::deletePublicFile($laporan->foto_bukti_sebelum);
             }
 
-            return $laporan->delete();
+            $laporan->update([
+                'status' => 'dibatalkan',
+                'alasan_pembatalan' => trim($alasanPembatalan),
+            ]);
+
+            RiwayatStatus::create([
+                'laporan_id' => $laporan->id,
+                'user_id' => $userId ?? $laporan->warga_id,
+                'status' => 'dibatalkan',
+                'keterangan' => 'Laporan dibatalkan oleh pelapor. Alasan: '.trim($alasanPembatalan),
+            ]);
+
+            return $laporan;
         });
+    }
+
+    public function deleteLaporan(LaporanKerusakan $laporan, ?string $alasan = null, ?int $userId = null): bool
+    {
+        $this->cancelLaporan($laporan, $alasan ?? 'Dibatalkan oleh pelapor.', $userId);
+
+        return true;
     }
 
     /**

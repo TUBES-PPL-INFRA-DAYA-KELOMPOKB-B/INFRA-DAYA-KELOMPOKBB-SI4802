@@ -28,6 +28,7 @@ class LaporanKerusakan extends Model
         'status',
         'prioritas',
         'alasan_penolakan',
+        'alasan_pembatalan',
         'catatan_perbaikan',
         'selesai_at',
         'created_at',
@@ -84,10 +85,22 @@ class LaporanKerusakan extends Model
         return $this->hasOne(UmpanBalik::class, 'laporan_id');
     }
 
+    public function komentarLaporan(): HasMany
+    {
+        return $this->hasMany(KomentarLaporan::class, 'laporan_id')
+            ->orderBy('created_at', 'asc')
+            ->orderBy('id', 'asc');
+    }
+
     /**
      * Cek apakah laporan masih dapat diubah atau dibatalkan oleh warga.
      */
     public function canBeModifiedByWarga(): bool
+    {
+        return $this->status === 'menunggu_verifikasi';
+    }
+
+    public function canBeCancelledByWarga(): bool
     {
         return $this->status === 'menunggu_verifikasi';
     }
