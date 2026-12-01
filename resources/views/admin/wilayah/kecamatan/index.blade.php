@@ -6,7 +6,7 @@
                 SPRINT 1 / PBI 01 / ADMIN
             </div>
             <h1 class="text-2xl font-bold text-slate-900 tracking-tight">
-                Kelola data kecamatan
+                Kelola Data Kecamatan
             </h1>
             <p class="text-sm text-slate-500 mt-1">
                 Data wilayah administratif Kota Bandung.
@@ -176,7 +176,7 @@
                             dusk="submit-btn"
                             class="w-full sm:w-auto px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors"
                         >
-                            Simpan kecamatan
+                            Simpan Kecamatan
                         </button>
                     </div>
                 </form>

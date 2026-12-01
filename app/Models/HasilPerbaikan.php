@@ -23,7 +23,7 @@ class HasilPerbaikan extends Model
     protected function casts(): array
     {
         return [
-            'tanggal_selesai' => 'date',
+            'tanggal_selesai' => 'date:Y-m-d',
         ];
     }
 
