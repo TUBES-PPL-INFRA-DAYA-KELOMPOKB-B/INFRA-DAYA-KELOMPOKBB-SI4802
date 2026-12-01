@@ -1,6 +1,6 @@
 <x-admin-layout title="Log Aktivitas Akun">
     <div class="space-y-6">
-        <!-- Header Page -->
+        {{-- [PBI-06] Header Halaman & Indikator Status Immutable Append-Only Audit Log --}}
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-slate-200">
             <div>
                 <h1 class="text-2xl font-bold text-[#1F3A5F] tracking-tight">Log Aktivitas Akun</h1>
@@ -14,7 +14,7 @@
             </div>
         </div>
 
-        <!-- Filter & Search Bar -->
+        {{-- [PBI-06 / TC-LOG-04] Filter Form: Pencarian Nama/Email, Dropdown Jenis Aksi, dan Rentang Tanggal --}}
         <x-card class="p-4">
             <form method="GET" action="{{ route('admin.user-logs.index') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                 <!-- Search user -->
@@ -32,7 +32,7 @@
                     </svg>
                 </div>
 
-                <!-- Action Type Filter -->
+                {{-- Dropdown Jenis Aksi (Pendaftaran, Perubahan Peran, Aktivasi, Nonaktivasi, dll.) --}}
                 <div>
                     <select
                         name="action"
@@ -46,7 +46,7 @@
                     </select>
                 </div>
 
-                <!-- Date Range -->
+                {{-- Rentang Tanggal Kejadian --}}
                 <div>
                     <input
                         type="date"
@@ -81,7 +81,7 @@
             </form>
         </x-card>
 
-        <!-- Table Card -->
+        {{-- [PBI-06] Tabel Jejak Audit Append-Only (Tidak ada tombol Ubah atau Hapus demi integritas data) --}}
         <x-card class="overflow-hidden p-0 border border-slate-200 shadow-sm">
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-sm text-slate-600" dusk="user-logs-table">

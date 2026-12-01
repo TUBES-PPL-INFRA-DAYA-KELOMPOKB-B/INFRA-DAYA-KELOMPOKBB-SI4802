@@ -17,6 +17,8 @@ class DatabaseSeeder extends Seeder
             UserSeeder::class,
             KategoriInfrastrukturSeeder::class,
             SlaStandarSeeder::class,
+            PetugasTugasSeeder::class,
+            DemoLaporanSeeder::class,
         ]);
     }
 }

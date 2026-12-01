@@ -1,4 +1,5 @@
 import './bootstrap';
+import './upvote';
 
 import Alpine from 'alpinejs';
 

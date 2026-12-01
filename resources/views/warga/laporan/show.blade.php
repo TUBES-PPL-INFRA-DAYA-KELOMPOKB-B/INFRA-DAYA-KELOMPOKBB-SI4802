@@ -47,8 +47,11 @@
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <!-- Kolom Kiri: Rincian & Foto Bukti -->
+            <!-- Kolom Kiri: Linimasa Status, Rincian & Foto Bukti -->
             <div class="lg:col-span-2 space-y-6">
+                <!-- PBI-25: Komponen Linimasa Status (Timeline Stepper) -->
+                <x-timeline-status :laporan="$laporan" :timeline="$timeline" />
+
                 <x-card class="p-6 space-y-5">
                     <div class="flex items-center justify-between border-b border-slate-100 pb-2">
                         <h2 class="text-base font-bold text-slate-800">Foto Bukti Kerusakan</h2>
@@ -324,6 +327,11 @@
 
             <!-- Kolom Kanan: Status Timeline & Metadata -->
             <div class="space-y-6">
+                <x-card class="p-6 space-y-3">
+                    <h2 class="text-base font-bold text-slate-800 border-b border-slate-100 pb-2">Dukungan Masyarakat</h2>
+                    <x-upvote-button :laporan="$laporan" compact />
+                </x-card>
+
                 <x-card class="p-6 space-y-4">
                     <h2 class="text-base font-bold text-slate-800 border-b border-slate-100 pb-2">Informasi Wilayah</h2>
                     <div class="text-xs space-y-2.5">
@@ -362,6 +370,9 @@
                 </x-card>
             </div>
         </div>
+
+        <!-- PBI-23: Kolom Komentar Interaktif -->
+        <x-komentar-section :laporan="$laporan" />
     </div>
 
     @if($laporan->canBeModifiedByWarga())

@@ -14,6 +14,28 @@ class UserSeeder extends Seeder
 
         // 1 Admin DSDABM
         User::firstOrCreate(
+            ['email' => 'admin@infradaya.bandung.go.id'],
+            [
+                'name' => 'Administrator InfraDaya',
+                'phone' => '081100000001',
+                'role' => 'admin',
+                'is_active' => true,
+                'password' => $password,
+            ]
+        );
+
+        User::firstOrCreate(
+            ['email' => 'warga@infradaya.bandung.go.id'],
+            [
+                'name' => 'Warga Pelapor InfraDaya',
+                'phone' => '081100000002',
+                'role' => 'warga',
+                'is_active' => true,
+                'password' => $password,
+            ]
+        );
+
+        User::firstOrCreate(
             ['email' => 'admin@dsdabm.bandung.go.id'],
             [
                 'name' => 'Admin DSDABM Kota Bandung',
@@ -64,7 +86,7 @@ class UserSeeder extends Seeder
             ['email' => 'warga@bandung.go.id'],
             [
                 'name' => 'Warga Pelapor',
-                'phone' => '085612349999',
+                'phone' => '085612340000',
                 'role' => 'warga',
                 'is_active' => true,
                 'password' => $password,

@@ -5,12 +5,16 @@ namespace App\Http\Controllers\Warga;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Warga\LaporanKerusakanRequest;
 use App\Models\LaporanKerusakan;
+use App\Models\User;
 use App\Services\KategoriService;
 use App\Services\LaporanService;
+use App\Services\TimelineService;
 use App\Services\WilayahService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class LaporanController extends Controller
@@ -19,35 +23,65 @@ class LaporanController extends Controller
         protected LaporanService $laporanService,
         protected WilayahService $wilayahService,
         protected KategoriService $kategoriService,
+        protected TimelineService $timelineService,
     ) {}
 
     public function index(Request $request): View
     {
-        $status = $request->query('status');
-        $laporanList = $this->laporanService->getPaginatedLaporanWarga(auth()->id(), $status);
+        $rawStatus = trim((string) $request->query('status', ''));
+        $validStatuses = ['menunggu_verifikasi', 'diproses', 'selesai', 'ditolak'];
+        $status = in_array($rawStatus, $validStatuses, true) ? $rawStatus : null;
 
-        return view('warga.laporan.index', compact('laporanList', 'status'));
+        $wargaId = (int) auth()->id();
+        $laporanList = $this->laporanService->getPaginatedLaporanWarga($wargaId, $status);
+        $hasAnyLaporan = $this->laporanService->hasLaporanWarga($wargaId);
+
+        return view('warga.laporan.index', compact('laporanList', 'status', 'hasAnyLaporan'));
     }
 
-    public function create(): View
+    public function pilihWilayah(Request $request): View
     {
+        $this->ensureGuestOrWarga();
+
+        $kecamatanList = $this->wilayahService->getAllKecamatan();
+        $selectedKecamatanId = $request->query('kecamatan_id');
+        $selectedKelurahanId = $request->query('kelurahan_id');
+
+        return view('warga.laporan.pilih-wilayah', compact('kecamatanList', 'selectedKecamatanId', 'selectedKelurahanId'));
+    }
+
+    public function create(Request $request): View
+    {
+        $this->ensureGuestOrWarga();
+
         $kecamatanList = $this->wilayahService->getAllKecamatan();
         $kategoriList = $this->kategoriService->getAllKategori();
+        $selectedKecamatanId = $request->query('kecamatan_id');
+        $selectedKelurahanId = $request->query('kelurahan_id');
 
-        return view('warga.laporan.create', compact('kecamatanList', 'kategoriList'));
+        return view('warga.laporan.create', compact('kecamatanList', 'kategoriList', 'selectedKecamatanId', 'selectedKelurahanId'));
     }
 
     public function store(LaporanKerusakanRequest $request): RedirectResponse
     {
-        $laporan = $this->laporanService->createLaporan(
-            auth()->id(),
-            $request->validated(),
-            $request->file('foto_bukti_sebelum')
-        );
+        try {
+            $laporan = $this->laporanService->createLaporan(
+                auth()->id(),
+                $request->validated(),
+                $request->file('foto_bukti_sebelum')
+            );
 
-        return redirect()
-            ->route('warga.laporan.show', $laporan->id)
-            ->with('success', "Laporan kerusakan berhasil dikirim dengan Nomor Tiket: {$laporan->nomor_tiket}.");
+            return redirect()
+                ->route('warga.laporan.show', $laporan->id)
+                ->with('success', "Laporan kerusakan berhasil dikirim dengan Nomor Tiket: {$laporan->nomor_tiket}.");
+        } catch (\Throwable $e) {
+            report($e);
+
+            return redirect()
+                ->back()
+                ->withInput()
+                ->with('error', 'Terjadi kesalahan sistem saat menyimpan laporan. Berkas telah dibersihkan, silakan coba beberapa saat lagi.');
+        }
     }
 
     public function show(LaporanKerusakan $laporan): View
@@ -60,9 +94,12 @@ class LaporanController extends Controller
             'riwayatStatus.user',
             'disposisi.petugas',
             'umpanBalik',
+            'komentarLaporan.user',
         ]);
 
-        return view('warga.laporan.show', compact('laporan'));
+        $timeline = $this->timelineService->buildTimeline($laporan);
+
+        return view('warga.laporan.show', compact('laporan', 'timeline'));
     }
 
     public function edit(LaporanKerusakan $laporan): View

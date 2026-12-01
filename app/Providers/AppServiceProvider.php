@@ -2,9 +2,16 @@
 
 namespace App\Providers;
 
+use App\Models\DisposisiPenugasan;
+use App\Models\Komentar;
 use App\Models\LaporanKerusakan;
+use App\Models\Notifikasi;
 use App\Models\User;
+use App\Observers\DisposisiPenugasanObserver;
+use App\Observers\LaporanKerusakanObserver;
+use App\Policies\KomentarPolicy;
 use App\Policies\LaporanPolicy;
+use App\Policies\NotifikasiPolicy;
 use App\Services\UserLogService;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
@@ -32,6 +39,19 @@ class AppServiceProvider extends ServiceProvider
             LaporanPolicy::class
         );
 
+        Gate::policy(
+            Notifikasi::class,
+            NotifikasiPolicy::class
+        );
+
+        Gate::policy(
+            Komentar::class,
+            KomentarPolicy::class
+        );
+
+        LaporanKerusakan::observe(LaporanKerusakanObserver::class);
+        DisposisiPenugasan::observe(DisposisiPenugasanObserver::class);
+
         // AC 6.3: Catat event login berhasil
         Event::listen(function (Login $event) {
             /** @var User $user */
@@ -52,9 +72,9 @@ class AppServiceProvider extends ServiceProvider
             $email = $event->credentials['email'] ?? null;
             app(UserLogService::class)->log(
                 action: 'login_failed',
-                targetUserId: $user instanceof User ? $user->id : null,
+                targetUserId: ($user instanceof User && User::where('id', $user->id)->exists()) ? $user->id : null,
                 newValue: ['email' => $email],
-                actorId: $user instanceof User ? $user->id : null
+                actorId: null
             );
         });
     }

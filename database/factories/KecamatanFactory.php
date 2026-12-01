@@ -12,7 +12,7 @@ class KecamatanFactory extends Factory
     public function definition(): array
     {
         return [
-            'kode_kecamatan' => 'KEC-'.strtoupper(fake()->unique()->lexify('???-###')),
+            'kode_kecamatan' => strtoupper(fake()->unique()->bothify('KC-####??')),
             'nama_kecamatan' => 'Kecamatan '.fake()->city(),
         ];
     }

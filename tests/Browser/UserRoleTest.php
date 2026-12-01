@@ -3,7 +3,7 @@
 namespace Tests\Browser;
 
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Tests\PreservedDatabaseMigrations;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
 
@@ -14,7 +14,7 @@ use Tests\DuskTestCase;
  */
 class UserRoleTest extends DuskTestCase
 {
-    use DatabaseMigrations;
+    use PreservedDatabaseMigrations;
 
     private function loginAsAdmin(Browser $browser): User
     {
@@ -53,6 +53,7 @@ class UserRoleTest extends DuskTestCase
             // 2. Target user login dengan akunnya
             $browser->loginAs($targetUser->fresh())
                 ->visit(route('dashboard'))
+                ->waitForText('Dashboard Eksekutif')
                 ->assertSee('Dashboard Eksekutif')
                 ->assertSee('Role: PIMPINAN');
 
