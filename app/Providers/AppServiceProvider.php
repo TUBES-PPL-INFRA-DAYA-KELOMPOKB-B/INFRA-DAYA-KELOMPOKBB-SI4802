@@ -69,9 +69,9 @@ class AppServiceProvider extends ServiceProvider
             $email = $event->credentials['email'] ?? null;
             app(UserLogService::class)->log(
                 action: 'login_failed',
-                targetUserId: $user instanceof User ? $user->id : null,
+                targetUserId: ($user instanceof User && User::where('id', $user->id)->exists()) ? $user->id : null,
                 newValue: ['email' => $email],
-                actorId: $user instanceof User ? $user->id : null
+                actorId: null
             );
         });
     }

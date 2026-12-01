@@ -47,8 +47,11 @@
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <!-- Kolom Kiri: Rincian & Foto Bukti -->
+            <!-- Kolom Kiri: Linimasa Status, Rincian & Foto Bukti -->
             <div class="lg:col-span-2 space-y-6">
+                <!-- PBI-25: Komponen Linimasa Status (Timeline Stepper) -->
+                <x-timeline-status :laporan="$laporan" :timeline="$timeline" />
+
                 <x-card class="p-6 space-y-5">
                     <div class="flex items-center justify-between border-b border-slate-100 pb-2">
                         <h2 class="text-base font-bold text-slate-800">Foto Bukti Kerusakan</h2>

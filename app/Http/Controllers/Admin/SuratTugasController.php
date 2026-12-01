@@ -4,8 +4,8 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\DisposisiPenugasan;
-use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\Request;
 
 class SuratTugasController extends Controller
 {
@@ -64,4 +64,3 @@ class SuratTugasController extends Controller
         return view('admin.surat-tugas.cetak', compact('disposisi'));
     }
 }
-

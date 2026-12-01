@@ -8,6 +8,7 @@ use App\Models\LaporanKerusakan;
 use App\Models\User;
 use App\Services\KategoriService;
 use App\Services\LaporanService;
+use App\Services\TimelineService;
 use App\Services\WilayahService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,14 +23,20 @@ class LaporanController extends Controller
         protected LaporanService $laporanService,
         protected WilayahService $wilayahService,
         protected KategoriService $kategoriService,
+        protected TimelineService $timelineService,
     ) {}
 
     public function index(Request $request): View
     {
-        $status = $request->query('status');
-        $laporanList = $this->laporanService->getPaginatedLaporanWarga(auth()->id(), $status);
+        $rawStatus = trim((string) $request->query('status', ''));
+        $validStatuses = ['menunggu_verifikasi', 'diproses', 'selesai', 'ditolak'];
+        $status = in_array($rawStatus, $validStatuses, true) ? $rawStatus : null;
 
-        return view('warga.laporan.index', compact('laporanList', 'status'));
+        $wargaId = (int) auth()->id();
+        $laporanList = $this->laporanService->getPaginatedLaporanWarga($wargaId, $status);
+        $hasAnyLaporan = $this->laporanService->hasLaporanWarga($wargaId);
+
+        return view('warga.laporan.index', compact('laporanList', 'status', 'hasAnyLaporan'));
     }
 
     public function pilihWilayah(Request $request): View
@@ -90,7 +97,9 @@ class LaporanController extends Controller
             'komentarLaporan.user',
         ]);
 
-        return view('warga.laporan.show', compact('laporan'));
+        $timeline = $this->timelineService->buildTimeline($laporan);
+
+        return view('warga.laporan.show', compact('laporan', 'timeline'));
     }
 
     public function edit(LaporanKerusakan $laporan): View

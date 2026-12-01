@@ -33,8 +33,11 @@
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
-            <!-- Kolom Kiri: Informasi Detail Laporan & Bukti (PBI-14) -->
+            <!-- Kolom Kiri: Linimasa Status, Informasi Detail Laporan & Bukti (PBI-14 & PBI-25) -->
             <div class="lg:col-span-2 space-y-5">
+
+                <!-- PBI-25: Komponen Linimasa Status (Timeline Stepper) -->
+                <x-timeline-status :laporan="$laporan" :timeline="$timeline" />
 
                 <!-- Kartu Informasi Detail Laporan -->
                 <x-card class="p-6 space-y-5">
@@ -352,8 +355,15 @@
                 maxZoom: 19
             }).addTo(map);
 
+            const popupContent = document.createElement('div');
+            const b = document.createElement('b');
+            b.textContent = @js($laporan->nomor_tiket);
+            popupContent.appendChild(b);
+            popupContent.appendChild(document.createElement('br'));
+            popupContent.appendChild(document.createTextNode(@js($laporan->judul)));
+
             L.marker([lat, lng]).addTo(map)
-                .bindPopup('<b>{{ $laporan->nomor_tiket }}</b><br>{{ $laporan->judul }}')
+                .bindPopup(popupContent)
                 .openPopup();
         });
     </script>

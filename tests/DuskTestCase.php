@@ -9,6 +9,7 @@ use Illuminate\Support\Collection;
 use Laravel\Dusk\Browser;
 use Laravel\Dusk\TestCase as BaseTestCase;
 use PHPUnit\Framework\Attributes\BeforeClass;
+use Tests\Support\SlowBrowser;
 
 abstract class DuskTestCase extends BaseTestCase
 {
@@ -19,14 +20,21 @@ abstract class DuskTestCase extends BaseTestCase
     public static function prepare(): void
     {
         if (! static::runningInSail()) {
-            $connection = @fsockopen('127.0.0.1', 9515);
+            $isAlive = false;
+            $connection = @fsockopen('127.0.0.1', 9515, $errno, $errstr, 1);
             if (is_resource($connection)) {
                 fclose($connection);
-
-                return;
+                $ctx = stream_context_create(['http' => ['timeout' => 1]]);
+                $status = @file_get_contents('http://127.0.0.1:9515/status', false, $ctx);
+                if ($status && str_contains($status, 'ready')) {
+                    $isAlive = true;
+                }
             }
 
-            static::startChromeDriver(['--port=9515']);
+            if (! $isAlive) {
+                static::startChromeDriver(['--port=9515']);
+                usleep(600000); // 600ms agar ChromeDriver siap melayani request
+            }
         }
     }
 
@@ -58,9 +66,7 @@ abstract class DuskTestCase extends BaseTestCase
 
     /**
      * Override runDatabaseMigrations dari trait DatabaseMigrations.
-     * Kita TIDAK mendaftarkan migrate:rollback di akhir test agar seluruh tabel
-     * (termasuk sessions, users, kecamatan, kelurahan) tidak terhapus saat test selesai,
-     * sehingga aplikasi web di http://127.0.0.1:8000 tidak mengalami error "Table sessions doesn't exist".
+     * Tidak mendaftarkan migrate:rollback di akhir test agar seluruh tabel tetap terjaga.
      */
     public function runDatabaseMigrations()
     {
@@ -76,19 +82,7 @@ abstract class DuskTestCase extends BaseTestCase
     }
 
     /**
-     * Buat instance browser baru menggunakan VisualBrowser agar seluruh pengetikan,
-     * pemilihan dropdown, klik tombol, dan navigasi berjalan perlahan secara otomatis.
-     *
-     * @param  \Facebook\WebDriver\Remote\RemoteWebDriver  $driver
-     * @return \Laravel\Dusk\Browser
-     */
-    protected function newBrowser($driver)
-    {
-        return new VisualBrowser($driver);
-    }
-
-    /**
-     * Pastikan browser selalu tampil dalam mode maximized.
+     * Tentukan apakah jendela browser dimulai dalam keadaan layar penuh (maximized).
      */
     protected function shouldStartMaximized(): bool
     {
@@ -96,17 +90,20 @@ abstract class DuskTestCase extends BaseTestCase
     }
 
     /**
-     * Tentukan apakah headless dinonaktifkan.
-     * Default: SELALU NONAKTIFKAN HEADLESS (return true) agar browser Chrome selalu terbuka kasat mata.
+     * Deteksi apakah mode headless dimatikan.
      */
     protected function hasHeadlessDisabled(): bool
     {
-        // Hanya aktifkan headless jika env DUSK_HEADLESS=true secara eksplisit di-set
         if (env('DUSK_HEADLESS', false) === true || (isset($_ENV['DUSK_HEADLESS']) && $_ENV['DUSK_HEADLESS'] === 'true')) {
             return false;
         }
 
-        return true;
+        return parent::hasHeadlessDisabled()
+            || env('DUSK_HEADLESS_DISABLED') === true
+            || env('DUSK_HEADLESS_DISABLED') === 'true'
+            || env('DUSK_BROWSE') === true
+            || env('DUSK_BROWSE') === 'true'
+            || true;
     }
 
     /**
@@ -133,54 +130,71 @@ abstract class DuskTestCase extends BaseTestCase
             $options->setBinary('C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe');
         }
 
-        return RemoteWebDriver::create(
-            $_ENV['DUSK_DRIVER_URL'] ?? env('DUSK_DRIVER_URL') ?? 'http://127.0.0.1:9515',
-            DesiredCapabilities::chrome()->setCapability(
-                ChromeOptions::CAPABILITY, $options
-            )
+        $url = $_ENV['DUSK_DRIVER_URL'] ?? env('DUSK_DRIVER_URL') ?? 'http://127.0.0.1:9515';
+        $capabilities = DesiredCapabilities::chrome()->setCapability(
+            ChromeOptions::CAPABILITY, $options
         );
+
+        for ($attempt = 1; $attempt <= 3; $attempt++) {
+            try {
+                return RemoteWebDriver::create($url, $capabilities);
+            } catch (\Throwable $e) {
+                if ($attempt === 3) {
+                    throw $e;
+                }
+                try {
+                    static::startChromeDriver(['--port=9515']);
+                } catch (\Throwable $t) {
+                    // ignore jika sudah running
+                }
+                usleep(1000000); // jeda 1 detik sebelum percobaan berikutnya
+            }
+        }
+
+        return RemoteWebDriver::create($url, $capabilities);
     }
 
     /**
-     * Tentukan apakah jendela browser dimulai dalam keadaan layar penuh (maximized).
-     */
-    protected function shouldStartMaximized(): bool
-    {
-        return true;
-    }
-
-    /**
-     * Deteksi apakah mode headless dimatikan (--browse).
-     */
-    protected function hasHeadlessDisabled(): bool
-    {
-        return parent::hasHeadlessDisabled()
-            || env('DUSK_HEADLESS_DISABLED') === true
-            || env('DUSK_HEADLESS_DISABLED') === 'true'
-            || env('DUSK_BROWSE') === true
-            || env('DUSK_BROWSE') === 'true';
-    }
-
-    /**
-     * Create a new Browser instance.
-     *
-     * Saat dijalankan dengan visual browser (--browse) atau variabel DUSK_SLOW_MS terdefinisi,
-     * sistem secara otomatis menggunakan SlowBrowser agar setiap ketikan, klik, dan navigasi
-     * berjalan dalam mode santai (slow-motion) dan nyaman disimak.
+     * Create a new Browser instance with Slow Motion support.
      *
      * @param  \Facebook\WebDriver\Remote\RemoteWebDriver  $driver
      * @return \Laravel\Dusk\Browser
      */
     protected function newBrowser($driver)
     {
-        $slowMs = env('DUSK_SLOW_MS');
-
-        if ($this->hasHeadlessDisabled() || $slowMs !== null) {
-            SlowBrowser::$slowMotionMs = $slowMs !== null ? (int) $slowMs : 1500;
-        } else {
-            SlowBrowser::$slowMotionMs = 0;
-        }
-
         return new SlowBrowser($driver);
+    }
+
+    /**
+     * Browse with graceful end pause so the user can see the final state.
+     *
+     * @param  \Closure  $callback
+     * @return void
+     */
+    public function browse(\Closure $callback)
+    {
+        parent::browse(function (...$browsers) use ($callback) {
+            $callback(...$browsers);
+
+            $endPause = (int) env('DUSK_END_PAUSE', 1500);
+            if ($endPause > 0 && isset($browsers[0])) {
+                $browsers[0]->pause($endPause);
+            }
+        });
+    }
+
+    /**
+     * Tutup browser secara bersih setelah setiap test method selesai
+     * untuk mencegah kebocoran sesi, tab gantung, atau crash ChromeDriver di Windows.
+     */
+    protected function tearDown(): void
+    {
+        parent::tearDown();
+
+        try {
+            static::closeAll();
+        } catch (\Throwable $e) {
+            // Abaikan jika browser sudah tertutup
+        }
     }
 }
