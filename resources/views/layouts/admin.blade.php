@@ -191,6 +191,7 @@
 
                 <!-- Top Right Items -->
                 <div class="flex items-center gap-3 sm:gap-4">
+                    <x-notifikasi-bell variant="light" />
                     <span class="text-xs font-medium text-slate-600 hidden sm:inline">
                         {{ auth()->user()->role === 'admin' ? 'Admin' : ucfirst(auth()->user()->role ?? 'User') }} &bull; {{ auth()->user()->name ?? 'Akun contoh' }}
                     </span>

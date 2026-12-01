@@ -3,12 +3,13 @@
 namespace App\Providers;
 
 use App\Models\DisposisiPenugasan;
+use App\Models\Komentar;
 use App\Models\LaporanKerusakan;
 use App\Models\Notifikasi;
 use App\Models\User;
 use App\Observers\DisposisiPenugasanObserver;
 use App\Observers\LaporanKerusakanObserver;
-use App\Policies\KomentarLaporanPolicy;
+use App\Policies\KomentarPolicy;
 use App\Policies\LaporanPolicy;
 use App\Policies\NotifikasiPolicy;
 use App\Services\UserLogService;
@@ -43,8 +44,10 @@ class AppServiceProvider extends ServiceProvider
             NotifikasiPolicy::class
         );
 
-        Gate::define('view-komentar', [KomentarLaporanPolicy::class, 'viewKomentar']);
-        Gate::define('create-komentar', [KomentarLaporanPolicy::class, 'createKomentar']);
+        Gate::policy(
+            Komentar::class,
+            KomentarPolicy::class
+        );
 
         LaporanKerusakan::observe(LaporanKerusakanObserver::class);
         DisposisiPenugasan::observe(DisposisiPenugasanObserver::class);

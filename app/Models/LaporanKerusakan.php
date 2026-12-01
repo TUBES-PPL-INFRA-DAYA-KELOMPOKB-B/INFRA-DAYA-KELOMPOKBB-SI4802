@@ -85,11 +85,9 @@ class LaporanKerusakan extends Model
         return $this->hasOne(UmpanBalik::class, 'laporan_id');
     }
 
-    public function komentarLaporan(): HasMany
+    public function komentar(): HasMany
     {
-        return $this->hasMany(KomentarLaporan::class, 'laporan_id')
-            ->orderBy('created_at', 'asc')
-            ->orderBy('id', 'asc');
+        return $this->hasMany(Komentar::class, 'laporan_id')->orderBy('created_at', 'asc');
     }
 
     /**

@@ -362,10 +362,8 @@
             </div>
         </div>
 
-        <!-- PBI-29: Kolom Komentar & Ketentuan Diskusi -->
-        <div class="pt-2">
-            @include('komentar._thread', ['laporan' => $laporan])
-        </div>
+        <!-- PBI-23: Kolom Komentar Interaktif -->
+        <x-komentar-section :laporan="$laporan" />
     </div>
 
     @if($laporan->canBeModifiedByWarga())
