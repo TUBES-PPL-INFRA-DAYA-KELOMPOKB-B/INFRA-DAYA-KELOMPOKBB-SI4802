@@ -44,11 +44,51 @@ class LaporanService
     public function getPaginatedLaporanWarga(int $wargaId, ?string $status = null, int $perPage = 10): LengthAwarePaginator
     {
         return LaporanKerusakan::with(['kelurahan.kecamatan', 'kategori'])
+            ->withCount('upvotes')
+            ->withExists(['upvotes as user_has_upvoted' => fn ($q) => $q->where('warga_id', $wargaId)])
             ->where('warga_id', $wargaId)
             ->when($status, function ($query, $status) {
                 $query->where('status', $status);
             })
             ->orderBy('created_at', 'desc')
+            ->paginate($perPage)
+            ->withQueryString();
+    }
+
+    /**
+     * Mengambil daftar laporan infrastruktur publik untuk halaman partisipasi warga (PBI-40).
+     */
+    public function getPaginatedLaporanPublik(
+        ?string $status = null,
+        ?int $kategoriId = null,
+        ?string $search = null,
+        ?string $sort = null,
+        ?int $currentUserId = null,
+        int $perPage = 10
+    ): LengthAwarePaginator {
+        return LaporanKerusakan::with(['kelurahan.kecamatan', 'kategori', 'warga'])
+            ->withCount('upvotes')
+            ->when($currentUserId, function ($query, $userId) {
+                $query->withExists(['upvotes as user_has_upvoted' => fn ($q) => $q->where('warga_id', $userId)]);
+            })
+            ->when($status, function ($query, $status) {
+                $query->where('status', $status);
+            })
+            ->when($kategoriId, function ($query, $kategoriId) {
+                $query->where('kategori_id', $kategoriId);
+            })
+            ->when($search, function ($query, $search) {
+                $query->where(function ($q) use ($search) {
+                    $q->where('nomor_tiket', 'like', "%{$search}%")
+                        ->orWhere('judul', 'like', "%{$search}%")
+                        ->orWhere('deskripsi_kondisi', 'like', "%{$search}%");
+                });
+            })
+            ->when(
+                $sort === 'terbanyak',
+                fn ($query) => $query->orderByDesc('upvotes_count')->orderByDesc('created_at'),
+                fn ($query) => $query->orderByDesc('created_at')
+            )
             ->paginate($perPage)
             ->withQueryString();
     }

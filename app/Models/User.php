@@ -76,6 +76,11 @@ class User extends Authenticatable
         return $this->hasMany(DisposisiPenugasan::class, 'petugas_id');
     }
 
+    public function upvotes(): HasMany
+    {
+        return $this->hasMany(Upvote::class, 'warga_id');
+    }
+
     public function scopePetugasAktif($query)
     {
         return $query->where('role', 'petugas')->where('is_active', true);

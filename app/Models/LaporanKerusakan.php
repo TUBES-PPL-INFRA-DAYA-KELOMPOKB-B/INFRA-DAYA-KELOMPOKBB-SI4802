@@ -71,6 +71,51 @@ class LaporanKerusakan extends Model
         return $this->hasOne(UmpanBalik::class, 'laporan_id');
     }
 
+    public function upvotes(): HasMany
+    {
+        return $this->hasMany(Upvote::class, 'laporan_id');
+    }
+
+    public function kandidatDuplikat(): HasMany
+    {
+        return $this->hasMany(DuplikatLaporan::class, 'laporan_id')->orderByDesc('nilai_kemiripan');
+    }
+
+    public function terindikasiDuplikatOleh(): HasMany
+    {
+        return $this->hasMany(DuplikatLaporan::class, 'kandidat_laporan_id');
+    }
+
+    /**
+     * Memeriksa apakah warga tertentu sudah memberikan upvote pada laporan ini.
+     */
+    public function isUpvotedBy(?User $user): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        if (isset($this->attributes['user_has_upvoted'])) {
+            return (bool) $this->attributes['user_has_upvoted'];
+        }
+
+        if ($this->relationLoaded('upvotes')) {
+            return $this->upvotes->contains('warga_id', $user->id);
+        }
+
+        return $this->upvotes()->where('warga_id', $user->id)->exists();
+    }
+
+    /**
+     * Memeriksa apakah status laporan saat ini diizinkan menerima upvote.
+     */
+    public function canReceiveUpvote(): bool
+    {
+        $allowedStatuses = config('infradaya.upvote.allowed_statuses', ['menunggu_verifikasi', 'diproses']);
+
+        return in_array($this->status, $allowedStatuses, true);
+    }
+
     /**
      * Cek apakah laporan masih dapat diubah atau dibatalkan oleh warga.
      */

@@ -93,15 +93,18 @@
                             </div>
                         </div>
 
-                        <div class="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between">
-                            <span class="text-[11px] text-slate-400">
-                                {{ $laporan->created_at->translatedFormat('d M Y, H:i') }}
-                            </span>
-                            <div class="flex items-center gap-2">
-                                <a href="{{ route('warga.laporan.show', $laporan->id) }}" class="text-xs font-semibold text-[#0E7C86] hover:underline">
-                                    Lihat Detail &rarr;
-                                </a>
+                        <div class="pt-4 mt-4 border-t border-slate-100 space-y-3">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[11px] text-slate-400">
+                                    {{ $laporan->created_at->translatedFormat('d M Y, H:i') }}
+                                </span>
+                                <div class="flex items-center gap-2">
+                                    <a href="{{ route('warga.laporan.show', $laporan->id) }}" class="text-xs font-semibold text-[#0E7C86] hover:underline">
+                                        Lihat Detail &rarr;
+                                    </a>
+                                </div>
                             </div>
+                            <x-upvote-button :laporan="$laporan" compact />
                         </div>
                     </x-card>
                 @endforeach

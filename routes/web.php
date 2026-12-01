@@ -8,7 +8,9 @@ use App\Http\Controllers\Admin\VerifikasiController;
 use App\Http\Controllers\Api\WilayahController;
 use App\Http\Controllers\Petugas\TugasController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\Publik\LaporanPublikController;
 use App\Http\Controllers\Warga\LaporanController;
+use App\Http\Controllers\Warga\UpvoteController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -29,6 +31,14 @@ Route::get('/peta-publik', function () {
 Route::get('/lacak-tiket', function () {
     return view('welcome');
 })->name('tracking.publik');
+
+// PBI-40: Daftar & Detail Laporan Publik + Upvote Dukungan Warga
+Route::get('/laporan', [LaporanPublikController::class, 'index'])->name('laporan.publik.index');
+Route::get('/laporan/{id}', [LaporanPublikController::class, 'show'])->whereNumber('id')->name('laporan.publik.show');
+Route::middleware(['auth', 'role:warga'])->group(function () {
+    Route::post('/laporan/{id}/upvote', [UpvoteController::class, 'store'])->whereNumber('id')->name('laporan.upvote.store');
+    Route::delete('/laporan/{id}/upvote', [UpvoteController::class, 'destroy'])->whereNumber('id')->name('laporan.upvote.destroy');
+});
 
 // Dashboard Utama Terotentikasi
 Route::get('/dashboard', function () {

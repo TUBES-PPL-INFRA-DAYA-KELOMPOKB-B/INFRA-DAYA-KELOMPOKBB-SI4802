@@ -60,7 +60,14 @@ class LaporanController extends Controller
             'riwayatStatus.user',
             'disposisi.petugas',
             'umpanBalik',
-        ]);
+        ])->loadCount('upvotes');
+
+        if (auth()->check()) {
+            $laporan->setAttribute(
+                'user_has_upvoted',
+                $laporan->upvotes()->where('warga_id', auth()->id())->exists()
+            );
+        }
 
         return view('warga.laporan.show', compact('laporan'));
     }

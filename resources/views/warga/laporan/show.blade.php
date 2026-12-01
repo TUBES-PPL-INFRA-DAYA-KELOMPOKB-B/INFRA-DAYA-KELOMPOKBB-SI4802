@@ -308,6 +308,11 @@
 
             <!-- Kolom Kanan: Status Timeline & Metadata -->
             <div class="space-y-6">
+                <x-card class="p-6 space-y-3">
+                    <h2 class="text-base font-bold text-slate-800 border-b border-slate-100 pb-2">Dukungan Masyarakat</h2>
+                    <x-upvote-button :laporan="$laporan" compact />
+                </x-card>
+
                 <x-card class="p-6 space-y-4">
                     <h2 class="text-base font-bold text-slate-800 border-b border-slate-100 pb-2">Informasi Wilayah</h2>
                     <div class="text-xs space-y-2.5">
