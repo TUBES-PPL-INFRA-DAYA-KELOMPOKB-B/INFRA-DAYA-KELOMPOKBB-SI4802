@@ -93,6 +93,9 @@ class User extends Authenticatable
         return $this->hasMany(RiwayatStatus::class, 'user_id');
     }
 
+    /**
+     * [PBI-06] Relasi ke jejak audit log aktivitas di mana user ini menjadi target mutasi.
+     */
     public function userLogs(): HasMany
     {
         return $this->hasMany(UserLog::class, 'target_user_id')->latest('created_at');
@@ -103,6 +106,11 @@ class User extends Authenticatable
         return $this->hasMany(Notifikasi::class, 'user_id')->orderByDesc('created_at');
     }
 
+    /**
+     * [PBI-04 / IFD-8] Memeriksa apakah pengguna memiliki riwayat transaksi di sistem.
+     * Meliputi: laporan yang diajukan warga, tugas disposisi petugas, atau riwayat status.
+     * Mengembalikan true jika ada riwayat (mengharuskan penonaktifan akun, bukan penghapusan).
+     */
     public function hasRelatedData(): bool
     {
         return $this->laporanKerusakan()->exists()
@@ -112,7 +120,8 @@ class User extends Authenticatable
     }
 
     /**
-     * Memeriksa apakah pengguna adalah satu-satunya Admin aktif di sistem.
+     * [PBI-05] Memeriksa apakah pengguna adalah satu-satunya Admin aktif di sistem.
+     * Digunakan untuk mencegah demosi atau penonaktifan admin terakhir (Anti Self-Lockout).
      */
     public function isLastActiveAdmin(): bool
     {

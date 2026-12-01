@@ -15,6 +15,9 @@ class UserController extends Controller
 {
     public function __construct(protected UserService $userService) {}
 
+    /**
+     * [PBI-04 / IFD-8] Menampilkan daftar pengguna dengan filter pencarian dan peran (Role RBAC).
+     */
     public function index(Request $request): View
     {
         $search = $request->query('search');
@@ -25,11 +28,17 @@ class UserController extends Controller
         return view('admin.users.index', compact('users', 'search', 'role'));
     }
 
+    /**
+     * [PBI-04] Menampilkan halaman form pendaftaran pengguna baru.
+     */
     public function create(): View
     {
         return view('admin.users.create');
     }
 
+    /**
+     * [PBI-04 / TC01-02] Menyimpan akun pengguna baru ke basis data.
+     */
     public function store(UserCreateRequest $request): RedirectResponse
     {
         $this->userService->createUser(
@@ -42,6 +51,9 @@ class UserController extends Controller
             ->with('success', 'Pengguna baru berhasil ditambahkan.');
     }
 
+    /**
+     * [PBI-04] Menampilkan halaman detail profil dan riwayat aktivitas akun.
+     */
     public function show(int $id): View
     {
         $user = $this->userService->findUser($id);
@@ -49,6 +61,9 @@ class UserController extends Controller
         return view('admin.users.show', compact('user'));
     }
 
+    /**
+     * [PBI-04] Menampilkan halaman edit/pembaruan data profil pengguna.
+     */
     public function edit(int $id): View
     {
         $user = $this->userService->findUser($id);
@@ -56,6 +71,9 @@ class UserController extends Controller
         return view('admin.users.edit', compact('user'));
     }
 
+    /**
+     * [PBI-04 / TC01-06] Menyimpan pembaruan profil pengguna & password baru.
+     */
     public function update(UserUpdateRequest $request, int $id): RedirectResponse
     {
         try {
@@ -76,7 +94,7 @@ class UserController extends Controller
     }
 
     /**
-     * AC 5.2: Aksi khusus ubah role pengguna.
+     * [PBI-05 / AC 5.2 & TC02-02] Aksi mutasi hak akses peran (Role RBAC).
      */
     public function updateRole(Request $request, int $id): RedirectResponse
     {
@@ -96,8 +114,12 @@ class UserController extends Controller
         return redirect()->back()->with('success', "Peran pengguna {$user->name} berhasil diubah menjadi {$user->role}.");
     }
 
+    /**
+     * [PBI-04 & PBI-06 / TC01-10 & TC-LOG-01] Mengubah status aktivasi akun (Aktif / Nonaktif - Soft Deactivation).
+     */
     public function toggleActive(Request $request, int $id): RedirectResponse
     {
+        // Proteksi Anti Self-Lockout: Admin dilarang menonaktifkan akunnya sendiri saat sedang login
         if (auth()->id() === $id) {
             return redirect()
                 ->route('admin.users.index')
@@ -121,8 +143,13 @@ class UserController extends Controller
             ->with('success', "Status akun pengguna {$user->name} berhasil {$statusText}.");
     }
 
+    /**
+     * [PBI-04 / TC01-07, TC01-08, TC01-09] Menghapus akun pengguna dari sistem.
+     * Ditolak otomatis jika akun memiliki riwayat transaksi (laporan/disposisi).
+     */
     public function destroy(int $id): RedirectResponse
     {
+        // Proteksi: Admin dilarang menghapus akunnya sendiri yang sedang aktif digunakan
         if (auth()->id() === $id) {
             return redirect()
                 ->route('admin.users.index')
@@ -132,6 +159,7 @@ class UserController extends Controller
         try {
             $this->userService->deleteUser($id);
         } catch (\DomainException $e) {
+            // Menangkap penolakan jika akun memiliki riwayat transaksi
             return redirect()
                 ->route('admin.users.index')
                 ->with('error', $e->getMessage());
