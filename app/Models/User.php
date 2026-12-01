@@ -98,6 +98,11 @@ class User extends Authenticatable
         return $this->hasMany(UserLog::class, 'target_user_id')->latest('created_at');
     }
 
+    public function notifikasi(): HasMany
+    {
+        return $this->hasMany(Notifikasi::class, 'user_id')->latest('created_at');
+    }
+
     public function hasRelatedData(): bool
     {
         return $this->laporanKerusakan()->exists()
