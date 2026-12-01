@@ -100,11 +100,7 @@ class User extends Authenticatable
 
     public function notifikasi(): HasMany
     {
-<<<<<<< HEAD
         return $this->hasMany(Notifikasi::class, 'user_id')->orderByDesc('created_at');
-=======
-        return $this->hasMany(Notifikasi::class, 'user_id')->latest('created_at');
->>>>>>> e83402f41354d0187d2690cc94acaaa6b01fc6e3
     }
 
     public function hasRelatedData(): bool

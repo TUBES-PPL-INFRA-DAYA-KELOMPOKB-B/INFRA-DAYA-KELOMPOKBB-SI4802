@@ -20,7 +20,7 @@ use App\Http\Controllers\Publik\PetaPublikController;
 use App\Http\Controllers\Publik\TrackingController;
 use App\Http\Controllers\StorageFileController;
 use App\Http\Controllers\Warga\LaporanController;
-use App\Http\Controllers\Warga\NotifikasiController;
+use App\Http\Controllers\Warga\NotifikasiController as WargaNotifikasiController;
 use App\Http\Controllers\Warga\UmpanBalikController;
 use Illuminate\Support\Facades\Route;
 
@@ -82,9 +82,9 @@ Route::middleware('auth')->group(function () {
         Route::post('/laporan/{laporan}/umpan-balik', [UmpanBalikController::class, 'store'])->name('laporan.umpan-balik');
 
         // PBI-28: Sistem Notifikasi Status Laporan
-        Route::get('/notifikasi', [NotifikasiController::class, 'index'])->name('notifikasi.index');
-        Route::post('/notifikasi/{notifikasi}/baca', [NotifikasiController::class, 'read'])->name('notifikasi.read');
-        Route::post('/notifikasi/baca-semua', [NotifikasiController::class, 'markAllRead'])->name('notifikasi.read-all');
+        Route::get('/notifikasi', [WargaNotifikasiController::class, 'index'])->name('notifikasi.index');
+        Route::post('/notifikasi/{notifikasi}/baca', [WargaNotifikasiController::class, 'read'])->name('notifikasi.read');
+        Route::post('/notifikasi/baca-semua', [WargaNotifikasiController::class, 'markAllRead'])->name('notifikasi.read-all');
     });
 
     // Route Admin DSDABM
