@@ -10,7 +10,11 @@ class LaporanKerusakanRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return auth()->check() && auth()->user()->isWarga();
+        if ($this->isMethod('PUT') || $this->isMethod('PATCH')) {
+            return auth()->check() && auth()->user()->isWarga();
+        }
+
+        return ! auth()->check() || auth()->user()->isWarga();
     }
 
     /**

@@ -71,13 +71,34 @@ class LaporanWargaPbi7Test extends TestCase
     }
 
     /**
-     * Tamu tanpa autentikasi diarahkan ke halaman login.
+     * Tamu tanpa autentikasi dapat mengakses form pelaporan dan mengirim laporan,
+     * lalu diarahkan ke halaman lacak tiket publik.
      */
-    public function test_guest_diredirect_ke_login_saat_akses_form_pelaporan(): void
+    public function test_guest_dapat_mengakses_dan_mengirim_laporan_tanpa_login(): void
     {
-        $response = $this->get(route('warga.laporan.create'));
+        $getResponse = $this->get(route('warga.laporan.create'));
 
-        $response->assertRedirect(route('login'));
+        $getResponse->assertOk();
+        $getResponse->assertSee('Lapor Kerusakan Infrastruktur');
+
+        $file = UploadedFile::fake()->image('bukti_guest.jpg', 600, 400)->size(1024);
+
+        $postResponse = $this->post(route('warga.laporan.store'), [
+            'judul' => 'Lampu Jalan Mati Tanpa Login',
+            'kategori_id' => $this->kategori->id,
+            'kelurahan_id' => $this->kelurahan->id,
+            'deskripsi_kondisi' => 'Lampu penerangan jalan umum mati total sepanjang 50 meter di depan gang.',
+            'latitude' => -6.90000000,
+            'longitude' => 107.61000000,
+            'foto_bukti_sebelum' => $file,
+        ]);
+
+        $laporan = LaporanKerusakan::where('judul', 'Lampu Jalan Mati Tanpa Login')->first();
+
+        $this->assertNotNull($laporan);
+        $this->assertEquals('Warga Anonim', $laporan->warga->name);
+        $postResponse->assertRedirect(route('tracking.publik', ['nomor_tiket' => $laporan->nomor_tiket]));
+        $postResponse->assertSessionHas('success');
     }
 
     /**
