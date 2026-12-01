@@ -297,45 +297,48 @@
                             Laporan ini telah diproses dengan status <strong>{{ ucfirst($laporan->status) }}</strong> sehingga tidak dapat dilakukan verifikasi ulang melalui aksi Terima/Tolak.
                         </p>
                     </x-card>
+                @endif
 
-                    @if($laporan->status === 'diproses')
-                        <!-- Form Perbarui Prioritas Laporan Aktif (PBI-15) -->
-                        <x-card class="p-5 border-l-4 border-l-amber-500">
-                            <h3 class="text-sm font-bold text-amber-800 mb-1 flex items-center gap-2">
-                                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
-                                Perbarui Skala Prioritas
-                            </h3>
-                            <p class="text-xs text-slate-500 mb-3 leading-relaxed">
-                                Sesuaikan tingkat urgensi penanganan untuk laporan yang sedang aktif (AC02-10).
-                            </p>
-                            <form method="POST" action="{{ route('admin.verifikasi.prioritas', $laporan->id) }}" class="space-y-3">
-                                @csrf
-                                @method('PATCH')
-                                <div>
-                                    <label for="update_prioritas" class="block text-xs font-semibold text-slate-700 mb-1">Tingkat Prioritas Baru <span class="text-rose-500">*</span></label>
-                                    <select
-                                        name="prioritas"
-                                        id="update_prioritas"
-                                        required
-                                        dusk="select-update-prioritas"
-                                        class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-amber-500 focus:border-transparent transition"
-                                    >
-                                        <option value="tinggi" {{ $laporan->prioritas === 'tinggi' ? 'selected' : '' }}>🔴 Tinggi — Urgensi Kritis</option>
-                                        <option value="sedang" {{ $laporan->prioritas === 'sedang' ? 'selected' : '' }}>🟡 Sedang — Perlu Segera</option>
-                                        <option value="rendah" {{ $laporan->prioritas === 'rendah' ? 'selected' : '' }}>🔵 Rendah — Terjadwal</option>
-                                    </select>
-                                </div>
-                                <button
-                                    type="submit"
-                                    dusk="btn-simpan-prioritas"
-                                    class="w-full py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg transition flex items-center justify-center gap-1.5 shadow-sm"
+                @if(in_array($laporan->status, ['menunggu_verifikasi', 'diproses']))
+                    <!-- Form Perbarui Prioritas Laporan Aktif (PBI-15) -->
+                    <x-card class="p-5 border-l-4 border-l-amber-500">
+                        <h3 class="text-sm font-bold text-amber-800 mb-1 flex items-center gap-2">
+                            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+                            Perbarui Skala Prioritas
+                        </h3>
+                        <p class="text-xs text-slate-500 mb-3 leading-relaxed">
+                            Sesuaikan tingkat urgensi penanganan untuk laporan yang sedang aktif (AC02-10).
+                        </p>
+                        <form method="POST" action="{{ route('admin.verifikasi.prioritas', $laporan->id) }}" class="space-y-3">
+                            @csrf
+                            @method('PATCH')
+                            <div>
+                                <label for="update_prioritas" class="block text-xs font-semibold text-slate-700 mb-1">Tingkat Prioritas Baru <span class="text-rose-500">*</span></label>
+                                <select
+                                    name="prioritas"
+                                    id="update_prioritas"
+                                    dusk="select-update-prioritas"
+                                    class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-amber-500 focus:border-transparent transition"
                                 >
-                                    <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                                    Simpan Prioritas
-                                </button>
-                            </form>
-                        </x-card>
-                    @endif
+                                    <option value="">Pilih Tingkat Prioritas...</option>
+                                    <option value="tinggi" {{ $laporan->prioritas === 'tinggi' ? 'selected' : '' }}>🔴 Tinggi — Urgensi Kritis</option>
+                                    <option value="sedang" {{ $laporan->prioritas === 'sedang' ? 'selected' : '' }}>🟡 Sedang — Perlu Segera</option>
+                                    <option value="rendah" {{ $laporan->prioritas === 'rendah' ? 'selected' : '' }}>🔵 Rendah — Terjadwal</option>
+                                </select>
+                                @error('prioritas')
+                                    <p class="text-xs text-rose-600 mt-1">{{ $message }}</p>
+                                @enderror
+                            </div>
+                            <button
+                                type="submit"
+                                dusk="btn-simpan-prioritas"
+                                class="w-full py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg transition flex items-center justify-center gap-1.5 shadow-sm"
+                            >
+                                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                                Simpan Prioritas
+                            </button>
+                        </form>
+                    </x-card>
                 @endif
             </div>
         </div>
