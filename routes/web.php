@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\UserLogController;
 use App\Http\Controllers\Admin\VerifikasiController;
 use App\Http\Controllers\Api\WilayahController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Pimpinan\SlaController as PimpinanSlaController;
 use App\Http\Controllers\KomentarController;
 use App\Http\Controllers\NotifikasiController;
 use App\Http\Controllers\Petugas\TugasController;
@@ -228,6 +229,13 @@ Route::middleware('auth')->group(function () {
             Route::post('/tugas/{id}/complete', [TugasController::class, 'completeTask'])
                 ->name('tugas.complete');
         });
+
+    // PBI-31: Dashboard SLA (Admin DSDABM & Pimpinan sesuai PRD Bagian 5 & 9.1)
+    Route::middleware('role:admin,pimpinan')->group(function () {
+        Route::get('/sla', [PimpinanSlaController::class, 'index'])->name('sla.index');
+        Route::get('/sla/data', [PimpinanSlaController::class, 'data'])->name('sla.data');
+        Route::get('/pimpinan/sla', [PimpinanSlaController::class, 'index'])->name('pimpinan.sla.index');
+    });
 
     // Route Pimpinan Eksekutif
     Route::middleware('role:pimpinan,admin')

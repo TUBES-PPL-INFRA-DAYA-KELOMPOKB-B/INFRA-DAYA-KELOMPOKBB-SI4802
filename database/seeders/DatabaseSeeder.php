@@ -18,6 +18,7 @@ class DatabaseSeeder extends Seeder
             WilayahSeeder::class,
             UserSeeder::class,
             KategoriInfrastrukturSeeder::class,
+            SlaStandarSeeder::class,
             LaporanPbi13Seeder::class,
             PetugasTugasSeeder::class,
             DemoLaporanSeeder::class,
