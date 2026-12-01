@@ -50,15 +50,24 @@ class LaporanController extends Controller
 
     public function store(LaporanKerusakanRequest $request): RedirectResponse
     {
-        $laporan = $this->laporanService->createLaporan(
-            auth()->id(),
-            $request->validated(),
-            $request->file('foto_bukti_sebelum')
-        );
+        try {
+            $laporan = $this->laporanService->createLaporan(
+                auth()->id(),
+                $request->validated(),
+                $request->file('foto_bukti_sebelum')
+            );
 
-        return redirect()
-            ->route('warga.laporan.show', $laporan->id)
-            ->with('success', "Laporan kerusakan berhasil dikirim dengan Nomor Tiket: {$laporan->nomor_tiket}.");
+            return redirect()
+                ->route('warga.laporan.show', $laporan->id)
+                ->with('success', "Laporan kerusakan berhasil dikirim dengan Nomor Tiket: {$laporan->nomor_tiket}.");
+        } catch (\Throwable $e) {
+            report($e);
+
+            return redirect()
+                ->back()
+                ->withInput()
+                ->with('error', 'Terjadi kesalahan sistem saat menyimpan laporan. Berkas telah dibersihkan, silakan coba beberapa saat lagi.');
+        }
     }
 
     public function show(LaporanKerusakan $laporan): View
