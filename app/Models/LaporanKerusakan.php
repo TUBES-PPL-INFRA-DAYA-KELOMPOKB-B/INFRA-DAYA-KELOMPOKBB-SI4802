@@ -28,8 +28,10 @@ class LaporanKerusakan extends Model
         'status',
         'prioritas',
         'alasan_penolakan',
+        'alasan_pembatalan',
         'catatan_perbaikan',
         'selesai_at',
+        'created_at',
     ];
 
     protected function casts(): array
@@ -49,6 +51,18 @@ class LaporanKerusakan extends Model
     public function kelurahan(): BelongsTo
     {
         return $this->belongsTo(Kelurahan::class, 'kelurahan_id');
+    }
+
+    public function kecamatan(): \Illuminate\Database\Eloquent\Relations\HasOneThrough
+    {
+        return $this->hasOneThrough(
+            Kecamatan::class,
+            Kelurahan::class,
+            'id',
+            'id',
+            'kelurahan_id',
+            'kecamatan_id'
+        );
     }
 
     public function kategori(): BelongsTo
@@ -71,10 +85,20 @@ class LaporanKerusakan extends Model
         return $this->hasOne(UmpanBalik::class, 'laporan_id');
     }
 
+    public function komentar(): HasMany
+    {
+        return $this->hasMany(Komentar::class, 'laporan_id')->orderBy('created_at', 'asc');
+    }
+
     /**
      * Cek apakah laporan masih dapat diubah atau dibatalkan oleh warga.
      */
     public function canBeModifiedByWarga(): bool
+    {
+        return $this->status === 'menunggu_verifikasi';
+    }
+
+    public function canBeCancelledByWarga(): bool
     {
         return $this->status === 'menunggu_verifikasi';
     }
