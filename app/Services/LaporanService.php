@@ -67,32 +67,44 @@ class LaporanService
 
     public function createLaporan(int $wargaId, array $data, UploadedFile $foto): LaporanKerusakan
     {
-        return DB::transaction(function () use ($wargaId, $data, $foto) {
-            $path = FileUploadService::storePublicFile($foto, 'laporan/sebelum');
+        $path = FileUploadService::storePublicFile($foto, 'laporan/sebelum');
 
-            $laporan = LaporanKerusakan::create([
-                'nomor_tiket' => $this->generateNomorTiket(),
-                'warga_id' => $wargaId,
-                'kelurahan_id' => $data['kelurahan_id'],
-                'kategori_id' => $data['kategori_id'],
-                'judul' => $data['judul'],
-                'deskripsi_kondisi' => $data['deskripsi_kondisi'],
-                'latitude' => $data['latitude'],
-                'longitude' => $data['longitude'],
-                'foto_bukti_sebelum' => $path,
-                'status' => 'menunggu_verifikasi',
-                'prioritas' => 'sedang',
-            ]);
+        // Retry hingga 3 kali jika terjadi race condition nomor_tiket duplikat saat concurrent insert (AC06-01)
+        for ($attempt = 1; $attempt <= 3; $attempt++) {
+            try {
+                return DB::transaction(function () use ($wargaId, $data, $path) {
+                    $laporan = LaporanKerusakan::create([
+                        'nomor_tiket' => $this->generateNomorTiket(),
+                        'warga_id' => $wargaId,
+                        'kelurahan_id' => $data['kelurahan_id'],
+                        'kategori_id' => $data['kategori_id'],
+                        'judul' => $data['judul'],
+                        'deskripsi_kondisi' => $data['deskripsi_kondisi'],
+                        'latitude' => $data['latitude'],
+                        'longitude' => $data['longitude'],
+                        'foto_bukti_sebelum' => $path,
+                        'status' => 'menunggu_verifikasi',
+                        'prioritas' => 'sedang',
+                    ]);
 
-            RiwayatStatus::create([
-                'laporan_id' => $laporan->id,
-                'user_id' => $wargaId,
-                'status' => 'menunggu_verifikasi',
-                'keterangan' => 'Laporan kerusakan berhasil diajukan oleh pelapor.',
-            ]);
+                    RiwayatStatus::create([
+                        'laporan_id' => $laporan->id,
+                        'user_id' => $wargaId,
+                        'status' => 'menunggu_verifikasi',
+                        'keterangan' => 'Laporan kerusakan berhasil diajukan oleh pelapor.',
+                    ]);
 
-            return $laporan;
-        });
+                    return $laporan;
+                });
+            } catch (\Illuminate\Database\QueryException $e) {
+                if ($attempt === 3 || (string) $e->getCode() !== '23000') {
+                    FileUploadService::deletePublicFile($path);
+                    throw $e;
+                }
+            }
+        }
+
+        throw new \RuntimeException('Gagal membuat nomor tiket unik laporan.');
     }
 
     public function updateLaporan(LaporanKerusakan $laporan, array $data, ?UploadedFile $foto = null): LaporanKerusakan
