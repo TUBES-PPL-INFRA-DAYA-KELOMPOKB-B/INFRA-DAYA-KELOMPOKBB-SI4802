@@ -23,7 +23,7 @@ class HasilPerbaikan extends Model
     protected function casts(): array
     {
         return [
-            'tanggal_selesai' => 'date:Y-m-d',
+            'tanggal_selesai' => 'datetime',
         ];
     }
 
@@ -37,4 +37,3 @@ class HasilPerbaikan extends Model
         return $this->belongsTo(User::class, 'petugas_id');
     }
 }
-

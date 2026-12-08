@@ -44,7 +44,7 @@
                         <option value="" disabled {{ old('tingkat_keparahan_default') ? '' : 'selected' }}>-- Pilih Tingkat Keparahan Default --</option>
                         <option value="kritis" {{ old('tingkat_keparahan_default') == 'kritis' ? 'selected' : '' }}>🔴 Kritis (Bobot 4 - Ancaman keselamatan langsung / potensi bencana)</option>
                         <option value="tinggi" {{ old('tingkat_keparahan_default') == 'tinggi' ? 'selected' : '' }}>🟠 Tinggi (Bobot 3 - Berpotensi membahayakan pengguna atau memicu kemacetan)</option>
-                        <option value="sedang" {{ old('tingkat_keparahan_default', 'sedang') == 'sedang' ? 'selected' : '' }}>🟡 Sedang (Bobot 2 - Mengganggu kelancaran / kenyamanan belum membahayakan)</option>
+                        <option value="sedang" {{ old('tingkat_keparahan_default') == 'sedang' ? 'selected' : '' }}>🟡 Sedang (Bobot 2 - Mengganggu kelancaran / kenyamanan belum membahayakan)</option>
                         <option value="rendah" {{ old('tingkat_keparahan_default') == 'rendah' ? 'selected' : '' }}>🟢 Rendah (Bobot 1 - Kerusakan kecil yang tidak mengganggu keselamatan)</option>
                     </select>
                     @error('tingkat_keparahan_default')

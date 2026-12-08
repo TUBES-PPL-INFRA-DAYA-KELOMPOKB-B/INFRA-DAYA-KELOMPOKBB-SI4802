@@ -49,61 +49,46 @@ abstract class DuskTestCase extends BaseTestCase
 
         Browser::$supportsRemoteLogs = [];
 
-        if (! Browser::hasMacro('visualLogin')) {
-            Browser::macro('visualLogin', function ($user, string $password = 'password') {
-                /** @var Browser $this */
-                return $this->visit('/login')
-                    ->pause(600)
-                    ->typeSlowly('email', is_string($user) ? $user : $user->email, 100)
-                    ->pause(400)
-                    ->typeSlowly('password', $password, 100)
-                    ->pause(500)
-                    ->click('button[type="submit"]')
-                    ->pause(1200);
-            });
-        }
-    }
+            static::startChromeDriver(['--port=9515']);
 
-    /**
-     * Override runDatabaseMigrations dari trait DatabaseMigrations.
-     * Tidak mendaftarkan migrate:rollback di akhir test agar seluruh tabel tetap terjaga.
-     */
-    public function runDatabaseMigrations()
-    {
-        try {
-            if (\App\Models\Kecamatan::count() < 30) {
-                $this->artisan('migrate');
-                $this->seed(\Database\Seeders\DatabaseSeeder::class);
+            // Tunggu ChromeDriver siap menerima koneksi di Windows
+            for ($i = 0; $i < 20; $i++) {
+                usleep(250000);
+                $connection = @fsockopen('127.0.0.1', 9515);
+                if (is_resource($connection)) {
+                    fclose($connection);
+                    break;
+                }
             }
-        } catch (\Throwable $e) {
-            $this->artisan('migrate');
-            $this->seed(\Database\Seeders\DatabaseSeeder::class);
         }
     }
 
     /**
-     * Tentukan apakah jendela browser dimulai dalam keadaan layar penuh (maximized).
+     * Setup the test environment.
      */
-    protected function shouldStartMaximized(): bool
+    protected function setUp(): void
     {
-        return true;
+        parent::setUp();
+
+        // Slow-motion interaksi otomatis (menambahkan jeda setiap kali ada aksi)
+        \Laravel\Dusk\Browser::macro('slowMo', function (int $ms = 1000) {
+            /** @var \Laravel\Dusk\Browser $this */
+            return $this->pause($ms);
+        });
     }
 
     /**
-     * Deteksi apakah mode headless dimatikan.
+     * Determine if Dusk should run in headless mode.
      */
     protected function hasHeadlessDisabled(): bool
     {
-        if (env('DUSK_HEADLESS', false) === true || (isset($_ENV['DUSK_HEADLESS']) && $_ENV['DUSK_HEADLESS'] === 'true')) {
-            return false;
-        }
+        $argv = implode(' ', $_SERVER['argv'] ?? []);
 
-        return parent::hasHeadlessDisabled()
-            || env('DUSK_HEADLESS_DISABLED') === true
-            || env('DUSK_HEADLESS_DISABLED') === 'true'
-            || env('DUSK_BROWSE') === true
-            || env('DUSK_BROWSE') === 'true'
-            || true;
+        return isset($_SERVER['DUSK_HEADLESS_DISABLED']) ||
+               isset($_ENV['DUSK_HEADLESS_DISABLED']) ||
+               getenv('DUSK_HEADLESS_DISABLED') !== false ||
+               str_contains($argv, '--browse') ||
+               str_contains($argv, 'browse');
     }
 
     /**
@@ -124,10 +109,13 @@ abstract class DuskTestCase extends BaseTestCase
             ]);
         })->all());
 
-        if (file_exists('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe')) {
-            $options->setBinary('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe');
-        } elseif (file_exists('C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe')) {
+        $localAppData = getenv('LOCALAPPDATA');
+        if (file_exists('C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe')) {
             $options->setBinary('C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe');
+        } elseif (file_exists('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe')) {
+            $options->setBinary('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe');
+        } elseif ($localAppData && file_exists($localAppData . '\\Google\\Chrome\\Application\\chrome.exe')) {
+            $options->setBinary($localAppData . '\\Google\\Chrome\\Application\\chrome.exe');
         }
 
         $url = $_ENV['DUSK_DRIVER_URL'] ?? env('DUSK_DRIVER_URL') ?? 'http://127.0.0.1:9515';
