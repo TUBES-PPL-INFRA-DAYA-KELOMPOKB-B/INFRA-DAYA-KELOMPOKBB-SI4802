@@ -201,6 +201,9 @@ Route::middleware('auth')->group(function () {
             Route::get('/rekap/pdf', [RekapController::class, 'exportPdf'])
                 ->name('rekap.pdf');
 
+            Route::get('/rekap/ekspor', [RekapController::class, 'ekspor'])
+                ->name('rekap.ekspor');
+
             Route::get('/rekap/{id}', [RekapController::class, 'show'])
                 ->name('rekap.show');
         });
@@ -263,6 +266,9 @@ Route::middleware('auth')->group(function () {
 
             Route::get('/rekap/pdf', [RekapController::class, 'exportPdf'])
                 ->name('rekap.pdf');
+
+            Route::get('/rekap/ekspor', [RekapController::class, 'ekspor'])
+                ->name('rekap.ekspor');
 
             Route::get('/rekap/{id}', [RekapController::class, 'show'])
                 ->name('rekap.show');

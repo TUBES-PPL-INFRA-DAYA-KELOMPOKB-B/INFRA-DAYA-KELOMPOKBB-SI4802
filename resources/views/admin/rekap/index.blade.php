@@ -1,5 +1,14 @@
 <x-admin-layout :title="'Rekapitulasi & Ekspor Laporan'">
-    <div class="space-y-6">
+    <div
+        class="space-y-6"
+        x-data="rekapExportDialog({
+            appliedMulai: @js($activePeriod['tanggal_mulai'] ?? ''),
+            appliedAkhir: @js($activePeriod['tanggal_akhir'] ?? ''),
+            appliedLabel: @js($activePeriodLabel ?? ''),
+            endpointUrl: @js($exportDialogRoute ?? route($isPimpinan ? 'pimpinan.rekap.ekspor' : 'admin.rekap.ekspor')),
+            loginUrl: @js(route('login'))
+        })"
+    >
         <!-- Page Header -->
         <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-4 border-b border-slate-200">
             <div>
@@ -17,6 +26,20 @@
             </div>
             @if(! $loadFailed)
                 <div class="flex flex-wrap items-center gap-3">
+                    @if($activePeriod !== null)
+                        <button
+                            type="button"
+                            @click="openDialog()"
+                            dusk="btn-open-export-dialog"
+                            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1F3A5F] hover:bg-[#162b47] text-white font-semibold text-sm shadow-sm transition-all focus:ring-2 focus:ring-[#1F3A5F] focus:ring-offset-2"
+                        >
+                            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                            </svg>
+                            <span>Ekspor</span>
+                        </button>
+                    @endif
+
                     <a
                         href="{{ $exportExcelRoute }}"
                         dusk="btn-export-excel"
@@ -512,5 +535,371 @@
                 @endif
             </div>
         @endif
+
+        <!-- PBI-38: Dialog Ekspor PDF / Excel -->
+        @if(! $loadFailed && $activePeriod !== null)
+            <div
+                x-show="open"
+                x-transition.opacity
+                style="display: none;"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="export-dialog-title"
+                dusk="export-dialog"
+                class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+                @keydown.escape.window="if (!isSubmitting) closeDialog()"
+            >
+                <div
+                    class="w-full max-w-lg bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden"
+                    @click.stop
+                >
+                    <div class="px-6 py-4 bg-[#1F3A5F] text-white flex items-center justify-between">
+                        <div>
+                            <h3 id="export-dialog-title" class="text-base font-bold">Ekspor PDF / Excel</h3>
+                            <p class="text-xs text-slate-200 mt-0.5">Unduh dokumen rekap lintas seluruh halaman sesuai filter.</p>
+                        </div>
+                        <button
+                            type="button"
+                            @click="closeDialog()"
+                            :disabled="isSubmitting"
+                            aria-label="Tutup dialog"
+                            class="text-slate-300 hover:text-white disabled:opacity-50 p-1 rounded-lg"
+                        >
+                            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                            </svg>
+                        </button>
+                    </div>
+
+                    <div class="p-6 space-y-4">
+                        <!-- Periode Aktif yang Sudah Diterapkan (AC38-03) -->
+                        <div class="p-3.5 rounded-xl bg-teal-50/70 border border-teal-200/80">
+                            <div class="text-[11px] font-bold uppercase tracking-wider text-[#0E7C86]">Periode Aktif yang Diterapkan (WIB)</div>
+                            <div class="text-sm font-bold text-slate-800 mt-1" dusk="export-dialog-periode" x-text="appliedLabel || (appliedMulai + ' s.d. ' + appliedAkhir)"></div>
+                            <div class="text-[11px] text-slate-500 mt-0.5">Berdasarkan tanggal pembuatan laporan (created_at)</div>
+                        </div>
+
+                        <!-- Error & Retry Banner (AC38-24, AC38-25) -->
+                        <template x-if="errorMessage">
+                            <div dusk="export-error-banner" role="alert" class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs space-y-2">
+                                <div class="font-bold" x-text="errorMessage"></div>
+                                <template x-if="Object.keys(fieldErrors).length > 0">
+                                    <ul class="list-disc list-inside space-y-0.5 text-rose-700">
+                                        <template x-for="(msgs, field) in fieldErrors" :key="field">
+                                            <li x-text="Array.isArray(msgs) ? msgs[0] : msgs"></li>
+                                        </template>
+                                    </ul>
+                                </template>
+                                <div class="flex items-center gap-2 pt-1" x-show="canRetry || needsLogin">
+                                    <button
+                                        type="button"
+                                        x-show="canRetry"
+                                        @click="retryExport()"
+                                        :disabled="isSubmitting"
+                                        dusk="btn-export-retry"
+                                        class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs transition-colors"
+                                    >
+                                        Coba Lagi
+                                    </button>
+                                    <a
+                                        x-show="needsLogin"
+                                        :href="loginUrl"
+                                        class="px-3 py-1.5 rounded-lg bg-[#1F3A5F] text-white font-semibold text-xs"
+                                    >
+                                        Login Kembali
+                                    </a>
+                                </div>
+                            </div>
+                        </template>
+
+                        <!-- Success Feedback -->
+                        <template x-if="successMessage">
+                            <div dusk="export-success-banner" class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold" x-text="successMessage"></div>
+                        </template>
+
+                        <!-- Loading Indicator (AC38-22) -->
+                        <div
+                            x-show="isSubmitting"
+                            style="display: none;"
+                            dusk="export-loading-indicator"
+                            class="flex items-center gap-2.5 p-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 text-xs font-semibold"
+                        >
+                            <svg class="animate-spin h-4 w-4 text-[#0E7C86]" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                            </svg>
+                            <span>Sedang memproses dokumen ekspor... Mohon tunggu.</span>
+                        </div>
+
+                        <!-- Filter Kategori (AC38-04) -->
+                        <div>
+                            <label for="export_kategori_id" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">
+                                Kategori Infrastruktur
+                            </label>
+                            <select
+                                id="export_kategori_id"
+                                x-model="kategoriId"
+                                :disabled="isSubmitting"
+                                dusk="export-select-kategori"
+                                class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-[#0E7C86] focus:border-transparent"
+                            >
+                                <option value="">Semua Kategori</option>
+                                @foreach($kategoriList as $kat)
+                                    <option value="{{ $kat->id }}">{{ $kat->nama_kategori }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <!-- Filter Kecamatan (AC38-04) -->
+                        <div>
+                            <label for="export_kecamatan_id" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">
+                                Wilayah Kecamatan
+                            </label>
+                            <select
+                                id="export_kecamatan_id"
+                                x-model="kecamatanId"
+                                :disabled="isSubmitting"
+                                dusk="export-select-kecamatan"
+                                class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-[#0E7C86] focus:border-transparent"
+                            >
+                                <option value="">Semua Kecamatan</option>
+                                @foreach($kecamatanList as $kec)
+                                    <option value="{{ $kec->id }}">{{ $kec->nama_kecamatan }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <!-- Pilihan Format (AC38-04) -->
+                        <div>
+                            <span class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
+                                Format Dokumen
+                            </span>
+                            <div class="grid grid-cols-2 gap-3">
+                                <label
+                                    class="flex items-center gap-2.5 p-3 rounded-xl border cursor-pointer transition-colors"
+                                    :class="format === 'pdf' ? 'border-[#0E7C86] bg-teal-50/60' : 'border-slate-200 hover:bg-slate-50'"
+                                    dusk="export-format-pdf-label"
+                                >
+                                    <input
+                                        type="radio"
+                                        name="export_format"
+                                        value="pdf"
+                                        x-model="format"
+                                        :disabled="isSubmitting"
+                                        dusk="export-format-pdf"
+                                        class="text-[#0E7C86] focus:ring-[#0E7C86]"
+                                    >
+                                    <div>
+                                        <div class="text-sm font-bold text-slate-800">PDF</div>
+                                        <div class="text-[11px] text-slate-500">A4 Landscape (.pdf)</div>
+                                    </div>
+                                </label>
+
+                                <label
+                                    class="flex items-center gap-2.5 p-3 rounded-xl border cursor-pointer transition-colors"
+                                    :class="format === 'xlsx' ? 'border-[#0E7C86] bg-teal-50/60' : 'border-slate-200 hover:bg-slate-50'"
+                                    dusk="export-format-xlsx-label"
+                                >
+                                    <input
+                                        type="radio"
+                                        name="export_format"
+                                        value="xlsx"
+                                        x-model="format"
+                                        :disabled="isSubmitting"
+                                        dusk="export-format-xlsx"
+                                        class="text-[#0E7C86] focus:ring-[#0E7C86]"
+                                    >
+                                    <div>
+                                        <div class="text-sm font-bold text-slate-800">Excel</div>
+                                        <div class="text-[11px] text-slate-500">Workbook (.xlsx)</div>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-3">
+                        <button
+                            type="button"
+                            @click="closeDialog()"
+                            :disabled="isSubmitting"
+                            dusk="btn-export-batal"
+                            class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:text-slate-800 hover:bg-slate-200/70 disabled:opacity-50 transition-colors"
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="button"
+                            @click="submitExport()"
+                            :disabled="isSubmitting"
+                            dusk="btn-export-unduh"
+                            class="px-5 py-2 rounded-xl bg-[#0E7C86] hover:bg-[#0c6b74] disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-sm transition-all"
+                        >
+                            <span x-text="isSubmitting ? 'Memproses...' : 'Unduh'">Unduh</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        @endif
     </div>
+
+    @push('scripts')
+        <script>
+            function rekapExportDialog(config) {
+                return {
+                    open: false,
+                    appliedMulai: config.appliedMulai || '',
+                    appliedAkhir: config.appliedAkhir || '',
+                    appliedLabel: config.appliedLabel || '',
+                    endpointUrl: config.endpointUrl,
+                    loginUrl: config.loginUrl,
+                    kategoriId: '',
+                    kecamatanId: '',
+                    format: 'pdf',
+                    isSubmitting: false,
+                    errorMessage: '',
+                    fieldErrors: {},
+                    canRetry: false,
+                    needsLogin: false,
+                    successMessage: '',
+                    lastRequestParams: null,
+
+                    openDialog() {
+                        this.kategoriId = '';
+                        this.kecamatanId = '';
+                        this.format = 'pdf';
+                        this.isSubmitting = false;
+                        this.errorMessage = '';
+                        this.fieldErrors = {};
+                        this.canRetry = false;
+                        this.needsLogin = false;
+                        this.successMessage = '';
+                        this.lastRequestParams = null;
+                        this.open = true;
+                    },
+
+                    closeDialog() {
+                        if (this.isSubmitting) {
+                            return;
+                        }
+                        this.open = false;
+                    },
+
+                    async submitExport(overrideParams = null) {
+                        if (this.isSubmitting) {
+                            return;
+                        }
+
+                        const params = overrideParams || {
+                            tanggal_mulai: this.appliedMulai,
+                            tanggal_akhir: this.appliedAkhir,
+                            kategori_id: this.kategoriId || '',
+                            kecamatan_id: this.kecamatanId || '',
+                            format: this.format || ''
+                        };
+
+                        this.lastRequestParams = { ...params };
+                        this.isSubmitting = true;
+                        this.errorMessage = '';
+                        this.fieldErrors = {};
+                        this.canRetry = false;
+                        this.needsLogin = false;
+                        this.successMessage = '';
+
+                        try {
+                            const query = new URLSearchParams();
+                            query.set('tanggal_mulai', params.tanggal_mulai);
+                            query.set('tanggal_akhir', params.tanggal_akhir);
+                            if (params.kategori_id !== '') {
+                                query.set('kategori_id', params.kategori_id);
+                            }
+                            if (params.kecamatan_id !== '') {
+                                query.set('kecamatan_id', params.kecamatan_id);
+                            }
+                            query.set('format', params.format);
+
+                            const response = await fetch(`${this.endpointUrl}?${query.toString()}`, {
+                                method: 'GET',
+                                credentials: 'same-origin',
+                                headers: {
+                                    'Accept': 'application/json, application/pdf, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                                    'X-Requested-With': 'XMLHttpRequest'
+                                }
+                            });
+
+                            if (response.status === 401) {
+                                this.errorMessage = 'Sesi Anda telah berakhir. Silakan autentikasi ulang sebelum mengunduh dokumen.';
+                                this.needsLogin = true;
+                                return;
+                            }
+
+                            if (response.status === 403) {
+                                this.errorMessage = 'Anda tidak memiliki kewenangan untuk mengekspor dokumen rekap.';
+                                return;
+                            }
+
+                            if (response.status === 422) {
+                                const payload = await response.json().catch(() => ({}));
+                                this.errorMessage = payload.message || 'Filter atau format ekspor tidak valid.';
+                                this.fieldErrors = payload.errors || {};
+                                return;
+                            }
+
+                            if (!response.ok) {
+                                const payload = await response.json().catch(() => ({}));
+                                this.errorMessage = payload.message || 'Gagal mengekspor dokumen. Silakan coba lagi.';
+                                this.canRetry = true;
+                                return;
+                            }
+
+                            const contentType = (response.headers.get('Content-Type') || '').toLowerCase();
+                            const isExpectedPdf = params.format === 'pdf' && contentType.includes('application/pdf');
+                            const isExpectedXlsx = params.format === 'xlsx' && contentType.includes('spreadsheetml.sheet');
+
+                            if (!isExpectedPdf && !isExpectedXlsx) {
+                                this.errorMessage = 'Respons berkas ekspor tidak sesuai format yang diminta. Silakan coba lagi.';
+                                this.canRetry = true;
+                                return;
+                            }
+
+                            const blob = await response.blob();
+                            if (!blob || blob.size === 0) {
+                                this.errorMessage = 'Berkas ekspor kosong. Silakan coba lagi.';
+                                this.canRetry = true;
+                                return;
+                            }
+
+                            const disposition = response.headers.get('Content-Disposition') || '';
+                            const match = disposition.match(/filename="?([^";]+)"?/i);
+                            const filename = match ? match[1] : `rekap-laporan-periodik.${params.format}`;
+
+                            const objectUrl = window.URL.createObjectURL(blob);
+                            const link = document.createElement('a');
+                            link.href = objectUrl;
+                            link.download = filename;
+                            document.body.appendChild(link);
+                            link.click();
+                            link.remove();
+                            setTimeout(() => window.URL.revokeObjectURL(objectUrl), 1000);
+
+                            this.successMessage = `Dokumen berhasil diunduh (${filename}).`;
+                        } catch (error) {
+                            this.errorMessage = 'Terjadi gangguan jaringan atau server saat mengekspor dokumen.';
+                            this.canRetry = true;
+                        } finally {
+                            this.isSubmitting = false;
+                        }
+                    },
+
+                    retryExport() {
+                        if (this.lastRequestParams) {
+                            this.submitExport(this.lastRequestParams);
+                        } else {
+                            this.submitExport();
+                        }
+                    }
+                };
+            }
+        </script>
+    @endpush
 </x-admin-layout>
