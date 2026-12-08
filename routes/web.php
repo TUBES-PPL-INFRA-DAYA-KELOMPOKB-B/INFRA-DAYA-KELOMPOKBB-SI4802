@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\KecamatanController;
 use App\Http\Controllers\Admin\KelurahanController;
 use App\Http\Controllers\Admin\PetugasController;
 use App\Http\Controllers\Admin\RekapController;
+use App\Http\Controllers\Admin\RekapKategoriController;
 // use App\Http\Controllers\Admin\SuratTugasController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\UserLogController;
@@ -206,6 +207,13 @@ Route::middleware('auth')->group(function () {
 
             Route::get('/rekap/{id}', [RekapController::class, 'show'])
                 ->name('rekap.show');
+
+            // PBI-39: Rekapitulasi per Kategori (IFD-40)
+            Route::get('/rekap-kategori', [RekapKategoriController::class, 'index'])
+                ->name('rekap-kategori.index');
+
+            Route::get('/rekap-kategori/{kategori}', [RekapKategoriController::class, 'show'])
+                ->name('rekap-kategori.show');
         });
 
     // Route Petugas Lapangan (PBI-19, PBI-20, PBI-21)
@@ -272,6 +280,13 @@ Route::middleware('auth')->group(function () {
 
             Route::get('/rekap/{id}', [RekapController::class, 'show'])
                 ->name('rekap.show');
+
+            // PBI-39: Rekapitulasi per Kategori (IFD-40)
+            Route::get('/rekap-kategori', [RekapKategoriController::class, 'index'])
+                ->name('rekap-kategori.index');
+
+            Route::get('/rekap-kategori/{kategori}', [RekapKategoriController::class, 'show'])
+                ->name('rekap-kategori.show');
         });
 });
 
