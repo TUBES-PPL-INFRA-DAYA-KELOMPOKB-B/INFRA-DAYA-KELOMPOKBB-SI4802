@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Exports\LaporanRekapExport;
 use App\Http\Controllers\Controller;
+use App\Services\RekapExportService;
 use App\Services\RekapService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
@@ -19,7 +20,8 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 class RekapController extends Controller
 {
     public function __construct(
-        protected RekapService $rekapService
+        protected RekapService $rekapService,
+        protected RekapExportService $rekapExportService
     ) {}
 
     /**
@@ -114,6 +116,7 @@ class RekapController extends Controller
                 'returnQueryParams' => [],
                 'exportExcelRoute' => $isPimpinan ? route('pimpinan.rekap.excel', $filters) : route('admin.rekap.excel', $filters),
                 'exportPdfRoute' => $isPimpinan ? route('pimpinan.rekap.pdf', $filters) : route('admin.rekap.pdf', $filters),
+                'exportDialogRoute' => $isPimpinan ? route('pimpinan.rekap.ekspor') : route('admin.rekap.ekspor'),
                 'resetRoute' => $resetRoute,
                 'validationErrors' => [],
                 'loadFailed' => true,
@@ -144,6 +147,7 @@ class RekapController extends Controller
         $returnQueryParams = $this->buildQueryParams($activePeriod, $optionalFilters, $page);
         $exportExcelRoute = $isPimpinan ? route('pimpinan.rekap.excel', $filters) : route('admin.rekap.excel', $filters);
         $exportPdfRoute = $isPimpinan ? route('pimpinan.rekap.pdf', $filters) : route('admin.rekap.pdf', $filters);
+        $exportDialogRoute = $isPimpinan ? route('pimpinan.rekap.ekspor') : route('admin.rekap.ekspor');
         $resetRoute = route($indexRouteName);
 
         return view('admin.rekap.index', array_merge([
@@ -161,6 +165,7 @@ class RekapController extends Controller
             'returnQueryParams' => $returnQueryParams,
             'exportExcelRoute' => $exportExcelRoute,
             'exportPdfRoute' => $exportPdfRoute,
+            'exportDialogRoute' => $exportDialogRoute,
             'resetRoute' => $resetRoute,
             'validationErrors' => [],
             'loadFailed' => false,
@@ -270,6 +275,55 @@ class RekapController extends Controller
     }
 
     /**
+     * Endpoint ekspor tervalidasi PBI-38 (PDF A4 landscape / XLSX dua lembar).
+     */
+    public function ekspor(Request $request): Response|JsonResponse
+    {
+        $validation = $this->rekapService->validateExportParameters(
+            $request->query('tanggal_mulai'),
+            $request->query('tanggal_akhir'),
+            $request->query('kategori_id'),
+            $request->query('kecamatan_id'),
+            $request->query('format')
+        );
+
+        if (! $validation['valid']) {
+            return response()->json([
+                'message' => reset($validation['errors']),
+                'errors' => collect($validation['errors'])->map(fn (string $msg): array => [$msg])->all(),
+            ], 422);
+        }
+
+        $params = $validation['params'];
+
+        try {
+            $snapshot = $this->rekapService->getExportSnapshot([
+                'tanggal_mulai' => $params['tanggal_mulai'],
+                'tanggal_akhir' => $params['tanggal_akhir'],
+                'kategori_id' => $params['kategori_id'],
+                'kecamatan_id' => $params['kecamatan_id'],
+            ]);
+
+            $document = $this->rekapExportService->generateDocument($snapshot, (string) $params['format']);
+        } catch (\Throwable $e) {
+            Log::error('Gagal mengekspor dokumen rekap laporan periodik', [
+                'error' => $e->getMessage(),
+                'params' => $params,
+            ]);
+
+            return response()->json([
+                'message' => 'Gagal menghasilkan dokumen ekspor. Silakan coba lagi.',
+            ], 500);
+        }
+
+        return response($document['bytes'], 200, [
+            'Content-Type' => $document['content_type'],
+            'Content-Disposition' => 'attachment; filename="'.$document['filename'].'"',
+            'Cache-Control' => 'no-store, no-cache, must-revalidate, private',
+        ]);
+    }
+
+    /**
      * Mengunduh rekapitulasi data dalam format Microsoft Excel (.xlsx).
      */
     public function exportExcel(Request $request): BinaryFileResponse
@@ -374,6 +428,7 @@ class RekapController extends Controller
             'returnQueryParams' => $returnQueryParams,
             'exportExcelRoute' => $isPimpinan ? route('pimpinan.rekap.excel', $exportParams) : route('admin.rekap.excel', $exportParams),
             'exportPdfRoute' => $isPimpinan ? route('pimpinan.rekap.pdf', $exportParams) : route('admin.rekap.pdf', $exportParams),
+            'exportDialogRoute' => $isPimpinan ? route('pimpinan.rekap.ekspor') : route('admin.rekap.ekspor'),
             'resetRoute' => route($indexRouteName),
             'validationErrors' => $validationErrors,
             'loadFailed' => $loadFailed,

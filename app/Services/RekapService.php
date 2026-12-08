@@ -19,7 +19,14 @@ class RekapService
     public const PER_PAGE = 20;
 
     /**
-     * Pemetaan status baku laporan yang masuk dalam rekapitulasi PBI-37.
+     * Format dokumen ekspor yang diizinkan pada PBI-38.
+     *
+     * @var list<string>
+     */
+    public const EXPORT_FORMATS = ['pdf', 'xlsx'];
+
+    /**
+     * Pemetaan status baku laporan yang masuk dalam rekapitulasi PBI-37 & PBI-38.
      *
      * @var list<string>
      */
@@ -28,6 +35,18 @@ class RekapService
         'diproses',
         'selesai',
         'ditolak',
+    ];
+
+    /**
+     * Label baku bahasa Indonesia untuk status laporan.
+     *
+     * @var array<string, string>
+     */
+    public const STATUS_LABELS = [
+        'menunggu_verifikasi' => 'Menunggu Verifikasi',
+        'diproses' => 'Diproses',
+        'selesai' => 'Selesai',
+        'ditolak' => 'Ditolak',
     ];
 
     /**
@@ -485,6 +504,223 @@ class RekapService
         return [
             'kecamatanList' => Kecamatan::query()->orderBy('nama_kecamatan')->get(),
             'kategoriList' => KategoriInfrastruktur::query()->orderBy('nama_kategori')->get(),
+        ];
+    }
+
+    /**
+     * Menerjemahkan kode status menjadi label Indonesia baku.
+     */
+    public function mapStatusLabel(?string $status): string
+    {
+        if ($status === null || $status === '') {
+            return '-';
+        }
+
+        return self::STATUS_LABELS[$status] ?? ucfirst(str_replace('_', ' ', $status));
+    }
+
+    /**
+     * Memvalidasi parameter ekspor PBI-38 di sisi server secara ketat (AC38-05, AC38-06).
+     * ID kategori/kecamatan yang tidak tersedia ditolak tanpa diubah menjadi Semua.
+     *
+     * @return array{
+     *     valid: bool,
+     *     errors: array<string, string>,
+     *     params: array{
+     *         tanggal_mulai: ?string,
+     *         tanggal_akhir: ?string,
+     *         kategori_id: ?int,
+     *         kecamatan_id: ?int,
+     *         format: ?string
+     *     }
+     * }
+     */
+    public function validateExportParameters(
+        mixed $tanggalMulai,
+        mixed $tanggalAkhir,
+        mixed $kategoriId,
+        mixed $kecamatanId,
+        mixed $format
+    ): array {
+        $period = $this->validatePeriodInput($tanggalMulai, $tanggalAkhir, true);
+        $errors = $period['errors'];
+
+        $resolvedKategoriId = null;
+        $kategoriRaw = is_scalar($kategoriId) ? trim((string) $kategoriId) : '';
+        if ($kategoriId !== null && $kategoriRaw !== '') {
+            if (! is_scalar($kategoriId) || ! preg_match('/^[1-9]\d*$/', $kategoriRaw)) {
+                $errors['kategori_id'] = 'Kategori infrastruktur tidak tersedia atau tidak valid.';
+            } else {
+                $candidateId = (int) $kategoriRaw;
+                if (! KategoriInfrastruktur::query()->whereKey($candidateId)->exists()) {
+                    $errors['kategori_id'] = 'Kategori infrastruktur yang dipilih tidak tersedia.';
+                } else {
+                    $resolvedKategoriId = $candidateId;
+                }
+            }
+        }
+
+        $resolvedKecamatanId = null;
+        $kecamatanRaw = is_scalar($kecamatanId) ? trim((string) $kecamatanId) : '';
+        if ($kecamatanId !== null && $kecamatanRaw !== '') {
+            if (! is_scalar($kecamatanId) || ! preg_match('/^[1-9]\d*$/', $kecamatanRaw)) {
+                $errors['kecamatan_id'] = 'Kecamatan tidak tersedia atau tidak valid.';
+            } else {
+                $candidateId = (int) $kecamatanRaw;
+                if (! Kecamatan::query()->whereKey($candidateId)->exists()) {
+                    $errors['kecamatan_id'] = 'Kecamatan yang dipilih tidak tersedia.';
+                } else {
+                    $resolvedKecamatanId = $candidateId;
+                }
+            }
+        }
+
+        $resolvedFormat = null;
+        $formatRaw = is_scalar($format) ? strtolower(trim((string) $format)) : '';
+        if ($formatRaw === '') {
+            $errors['format'] = 'Format ekspor wajib dipilih (PDF atau XLSX).';
+        } elseif (! in_array($formatRaw, self::EXPORT_FORMATS, true)) {
+            $errors['format'] = 'Format ekspor tidak didukung. Pilih PDF atau XLSX.';
+        } else {
+            $resolvedFormat = $formatRaw;
+        }
+
+        return [
+            'valid' => $errors === [],
+            'errors' => $errors,
+            'params' => [
+                'tanggal_mulai' => $period['tanggal_mulai'],
+                'tanggal_akhir' => $period['tanggal_akhir'],
+                'kategori_id' => $resolvedKategoriId,
+                'kecamatan_id' => $resolvedKecamatanId,
+                'format' => $resolvedFormat,
+            ],
+        ];
+    }
+
+    /**
+     * Membentuk nama berkas ekspor sesuai format dan waktu ekspor WIB (AC38-18).
+     */
+    public function buildExportFilename(string $format, ?CarbonInterface $exportedAt = null): string
+    {
+        $wib = $exportedAt
+            ? CarbonImmutable::instance($exportedAt)->setTimezone(self::WIB_TIMEZONE)
+            : CarbonImmutable::now(self::WIB_TIMEZONE);
+
+        $ext = strtolower($format) === 'xlsx' ? 'xlsx' : 'pdf';
+
+        return 'rekap-laporan-periodik-'.$wib->format('Ymd-His').".{$ext}";
+    }
+
+    /**
+     * Mengambil himpunan data ekspor lintas halaman dan ringkasan konsisten dalam satu proses baca (AC38-07..AC38-12, AC38-21, AC38-27).
+     * Tidak memuat kolom sensitif (password, hash, email, telepon, identitas pelapor).
+     *
+     * @param  array{
+     *     tanggal_mulai: string,
+     *     tanggal_akhir: string,
+     *     kategori_id?: ?int,
+     *     kecamatan_id?: ?int
+     * }  $filters
+     * @return array{
+     *     laporanList: Collection<int, LaporanKerusakan>,
+     *     stats: array{
+     *         total: int,
+     *         menunggu: int,
+     *         diproses: int,
+     *         selesai: int,
+     *         ditolak: int,
+     *         persentase_penyelesaian: ?float,
+     *         persentase_label: string
+     *     },
+     *     meta: array{
+     *         tanggal_mulai: string,
+     *         tanggal_akhir: string,
+     *         periode_label: string,
+     *         kategori_label: string,
+     *         kecamatan_label: string,
+     *         dasar_tanggal: string,
+     *         dasar_status: string,
+     *         exported_at_wib: CarbonImmutable,
+     *         exported_at_label: string
+     *     }
+     * }
+     */
+    public function getExportSnapshot(array $filters, ?string $storageTimezone = null): array
+    {
+        $queryFilters = [
+            'tanggal_mulai' => $filters['tanggal_mulai'],
+            'tanggal_akhir' => $filters['tanggal_akhir'],
+            'kategori_id' => $filters['kategori_id'] ?? null,
+            'kecamatan_id' => $filters['kecamatan_id'] ?? null,
+        ];
+
+        $laporanList = $this->buildBaseQuery($queryFilters, $storageTimezone)
+            ->select([
+                'laporan_kerusakan.id',
+                'laporan_kerusakan.nomor_tiket',
+                'laporan_kerusakan.kategori_id',
+                'laporan_kerusakan.kelurahan_id',
+                'laporan_kerusakan.judul',
+                'laporan_kerusakan.status',
+                'laporan_kerusakan.created_at',
+            ])
+            ->with([
+                'kategori:id,nama_kategori',
+                'kelurahan:id,kecamatan_id,nama_kelurahan',
+                'kelurahan.kecamatan:id,nama_kecamatan',
+            ])
+            ->orderBy('laporan_kerusakan.created_at', 'desc')
+            ->orderBy('laporan_kerusakan.id', 'desc')
+            ->get();
+
+        $menunggu = $laporanList->where('status', 'menunggu_verifikasi')->count();
+        $diproses = $laporanList->where('status', 'diproses')->count();
+        $selesai = $laporanList->where('status', 'selesai')->count();
+        $ditolak = $laporanList->where('status', 'ditolak')->count();
+        $total = $menunggu + $diproses + $selesai + $ditolak;
+
+        $kategoriLabel = 'Semua Kategori';
+        if (! empty($queryFilters['kategori_id'])) {
+            $kategoriLabel = KategoriInfrastruktur::query()
+                ->whereKey($queryFilters['kategori_id'])
+                ->value('nama_kategori') ?? 'Kategori Tidak Dikenal';
+        }
+
+        $kecamatanLabel = 'Semua Kecamatan';
+        if (! empty($queryFilters['kecamatan_id'])) {
+            $kecamatanLabel = Kecamatan::query()
+                ->whereKey($queryFilters['kecamatan_id'])
+                ->value('nama_kecamatan') ?? 'Kecamatan Tidak Dikenal';
+        }
+
+        $exportedAtWib = CarbonImmutable::now(self::WIB_TIMEZONE);
+
+        return [
+            'laporanList' => $laporanList,
+            'stats' => [
+                'total' => $total,
+                'menunggu' => $menunggu,
+                'diproses' => $diproses,
+                'selesai' => $selesai,
+                'ditolak' => $ditolak,
+                'persentase_penyelesaian' => $this->calculateCompletionPercentage($selesai, $total),
+                'persentase_label' => $this->formatCompletionPercentage($selesai, $total),
+            ],
+            'meta' => [
+                'tanggal_mulai' => $queryFilters['tanggal_mulai'],
+                'tanggal_akhir' => $queryFilters['tanggal_akhir'],
+                'periode_label' => $this->formatActivePeriodLabel(
+                    $queryFilters['tanggal_mulai'],
+                    $queryFilters['tanggal_akhir']
+                ),
+                'kategori_label' => $kategoriLabel,
+                'kecamatan_label' => $kecamatanLabel,
+                'dasar_tanggal' => 'Berdasarkan tanggal pembuatan laporan (created_at) dalam WIB',
+                'dasar_status' => 'Status merupakan kondisi terbaru saat data ekspor dibaca',
+                'exported_at_wib' => $exportedAtWib,
+                'exported_at_label' => $exportedAtWib->locale('id')->translatedFormat('d F Y, H:i:s').' WIB',
+            ],
         ];
     }
 }

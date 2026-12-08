@@ -150,6 +150,9 @@ class PBI37RekapLaporanPeriodikDuskTest extends DuskTestCase
     {
         $fx = $this->createTestFixture();
 
+        // Bersihkan sisa data D25 dari run sebelumnya karena PreservedDatabaseMigrations tidak rollback
+        LaporanKerusakan::where('nomor_tiket', 'like', 'INFRA-D25-%')->delete();
+
         // Buat tepat 25 laporan di bulan Mei 2024 agar tidak tercampur data seeder
         $base = CarbonImmutable::create(2024, 5, 10, 9, 0, 0, 'Asia/Jakarta')->setTimezone(config('app.timezone'));
         $reports = [];
