@@ -3,30 +3,29 @@
 namespace App\Observers;
 
 use App\Models\DisposisiPenugasan;
-use App\Services\NotifikasiService;
+use App\Models\Notifikasi;
 
 class DisposisiPenugasanObserver
 {
-    public function __construct(
-        protected NotifikasiService $notifikasiService,
-    ) {}
-
     /**
-     * Tangani event pembuatan disposisi penugasan petugas lapangan.
+     * FR22-03: Buat notifikasi untuk Petugas Lapangan saat disposisi baru diterbitkan.
      */
     public function created(DisposisiPenugasan $disposisi): void
     {
-        $this->notifikasiService->notifyDisposisiCreated($disposisi);
-    }
-
-    /**
-     * Tangani event pembaruan status penugasan petugas lapangan.
-     */
-    public function updated(DisposisiPenugasan $disposisi): void
-    {
-        if ($disposisi->wasChanged('status_penugasan')) {
-            $this->notifikasiService->notifyDisposisiStatusChanged($disposisi, (string) $disposisi->status_penugasan);
+        if (! $disposisi->petugas_id) {
+            return;
         }
+
+        $disposisi->loadMissing('laporan');
+        $nomorTiket = $disposisi->laporan?->nomor_tiket ?? "#{$disposisi->laporan_id}";
+
+        Notifikasi::create([
+            'user_id' => $disposisi->petugas_id,
+            'tipe' => Notifikasi::TIPE_DISPOSISI_BARU,
+            'judul' => 'Penugasan Baru',
+            'pesan' => "Anda mendapat penugasan baru ({$disposisi->nomor_surat_tugas}) untuk laporan {$nomorTiket}.",
+            'tautan' => route('petugas.tugas.show', $disposisi->id, false),
+            'status' => Notifikasi::STATUS_BELUM_DIBACA,
+        ]);
     }
 }
-

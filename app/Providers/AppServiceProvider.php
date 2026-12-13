@@ -3,12 +3,13 @@
 namespace App\Providers;
 
 use App\Models\DisposisiPenugasan;
+use App\Models\Komentar;
 use App\Models\LaporanKerusakan;
 use App\Models\Notifikasi;
 use App\Models\User;
 use App\Observers\DisposisiPenugasanObserver;
 use App\Observers\LaporanKerusakanObserver;
-use App\Policies\KomentarLaporanPolicy;
+use App\Policies\KomentarPolicy;
 use App\Policies\LaporanPolicy;
 use App\Policies\NotifikasiPolicy;
 use App\Policies\UmpanBalikPolicy;
@@ -26,7 +27,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        if ($this->app->environment('local', 'testing') && class_exists(\Laravel\Dusk\DuskServiceProvider::class)) {
+            $this->app->register(\Laravel\Dusk\DuskServiceProvider::class);
+        }
     }
 
     /**
@@ -44,8 +47,10 @@ class AppServiceProvider extends ServiceProvider
             NotifikasiPolicy::class
         );
 
-        Gate::define('view-komentar', [KomentarLaporanPolicy::class, 'viewKomentar']);
-        Gate::define('create-komentar', [KomentarLaporanPolicy::class, 'createKomentar']);
+        Gate::policy(
+            Komentar::class,
+            KomentarPolicy::class
+        );
 
         Gate::define('view-penilaian', [UmpanBalikPolicy::class, 'viewPenilaian']);
         Gate::define('create-penilaian', [UmpanBalikPolicy::class, 'createPenilaian']);
@@ -73,9 +78,9 @@ class AppServiceProvider extends ServiceProvider
             $email = $event->credentials['email'] ?? null;
             app(UserLogService::class)->log(
                 action: 'login_failed',
-                targetUserId: $user instanceof User ? $user->id : null,
+                targetUserId: ($user instanceof User && User::where('id', $user->id)->exists()) ? $user->id : null,
                 newValue: ['email' => $email],
-                actorId: $user instanceof User ? $user->id : null
+                actorId: null
             );
         });
     }

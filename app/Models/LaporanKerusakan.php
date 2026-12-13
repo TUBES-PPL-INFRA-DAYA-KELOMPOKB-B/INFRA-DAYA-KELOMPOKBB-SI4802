@@ -31,6 +31,7 @@ class LaporanKerusakan extends Model
         'alasan_pembatalan',
         'catatan_perbaikan',
         'selesai_at',
+        'created_at',
     ];
 
     protected function casts(): array
@@ -50,6 +51,18 @@ class LaporanKerusakan extends Model
     public function kelurahan(): BelongsTo
     {
         return $this->belongsTo(Kelurahan::class, 'kelurahan_id');
+    }
+
+    public function kecamatan(): \Illuminate\Database\Eloquent\Relations\HasOneThrough
+    {
+        return $this->hasOneThrough(
+            Kecamatan::class,
+            Kelurahan::class,
+            'id',
+            'id',
+            'kelurahan_id',
+            'kecamatan_id'
+        );
     }
 
     public function kategori(): BelongsTo
@@ -72,11 +85,14 @@ class LaporanKerusakan extends Model
         return $this->hasOne(UmpanBalik::class, 'laporan_id');
     }
 
+    public function komentar(): HasMany
+    {
+        return $this->hasMany(Komentar::class, 'laporan_id')->orderBy('created_at', 'asc');
+    }
+
     public function komentarLaporan(): HasMany
     {
-        return $this->hasMany(KomentarLaporan::class, 'laporan_id')
-            ->orderBy('created_at', 'asc')
-            ->orderBy('id', 'asc');
+        return $this->komentar();
     }
 
     /**
