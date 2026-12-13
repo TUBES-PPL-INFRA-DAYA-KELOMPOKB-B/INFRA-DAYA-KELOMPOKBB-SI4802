@@ -92,21 +92,39 @@ class NotifikasiService
     }
 
     /**
-     * Pemicu notifikasi saat disposisi diterbitkan ke petugas lapangan.
+     * Pemicu notifikasi saat disposisi diterbitkan ke petugas lapangan (untuk Warga & Petugas).
      */
     public function notifyDisposisiCreated(DisposisiPenugasan $disposisi): ?Notifikasi
     {
         $laporan = $disposisi->laporan ?? LaporanKerusakan::find($disposisi->laporan_id);
-        if (! $laporan || ! $laporan->warga_id) {
+        if (! $laporan) {
             return null;
         }
 
-        return $this->createForLaporan(
-            $laporan,
-            'Disposisi diterbitkan',
-            "Disposisi penugasan ke petugas lapangan telah diterbitkan untuk laporan dengan kode tiket {$laporan->nomor_tiket}.",
-            'disposisi'
-        );
+        $wargaNotif = null;
+        if ($laporan->warga_id) {
+            $wargaNotif = $this->createForLaporan(
+                $laporan,
+                'Disposisi diterbitkan',
+                "Disposisi penugasan ke petugas lapangan telah diterbitkan untuk laporan dengan kode tiket {$laporan->nomor_tiket}.",
+                'disposisi'
+            );
+        }
+
+        // TC28-01: Notifikasi tugas baru untuk Petugas Lapangan yang ditugaskan
+        if ($disposisi->petugas_id) {
+            Notifikasi::create([
+                'user_id' => $disposisi->petugas_id,
+                'laporan_id' => $laporan->id,
+                'nomor_tiket' => $laporan->nomor_tiket,
+                'judul' => 'Penugasan lapangan baru',
+                'pesan' => "Anda ditugaskan menangani laporan kerusakan dengan kode tiket {$laporan->nomor_tiket}.",
+                'status_laporan' => 'ditugaskan',
+                'read_at' => null,
+            ]);
+        }
+
+        return $wargaNotif;
     }
 
     /**
