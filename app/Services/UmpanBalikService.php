@@ -70,4 +70,55 @@ class UmpanBalikService
             return $umpanBalik;
         });
     }
+
+    /**
+     * Simpan penilaian hasil perbaikan (PBI-30) dengan aturan one-time submission.
+     *
+     * @param  array{rating: int, ulasan: string}  $data
+     *
+     * @throws ValidationException
+     */
+    public function simpanPenilaian(LaporanKerusakan $laporan, User $warga, array $data): UmpanBalik
+    {
+        if ((int) $laporan->warga_id !== (int) $warga->id) {
+            throw ValidationException::withMessages([
+                'laporan' => 'Anda tidak memiliki hak akses untuk memberikan penilaian pada laporan ini.',
+            ]);
+        }
+
+        if ($laporan->status !== 'selesai') {
+            throw ValidationException::withMessages([
+                'status' => 'Penilaian hanya dapat diberikan pada laporan yang telah berstatus Selesai.',
+            ]);
+        }
+
+        if ($laporan->umpanBalik()->exists()) {
+            throw ValidationException::withMessages([
+                'rating' => 'Penilaian untuk tiket ini sudah pernah dikirim sebelumnya (1 kali per tiket).',
+            ]);
+        }
+
+        return DB::transaction(function () use ($laporan, $warga, $data) {
+            $ulasan = trim((string) $data['ulasan']);
+
+            $umpanBalik = UmpanBalik::create([
+                'laporan_id' => $laporan->id,
+                'warga_id' => $warga->id,
+                'rating' => (int) $data['rating'],
+                'ulasan' => $ulasan,
+                'komentar' => $ulasan,
+                'is_tampil_publik' => true,
+            ]);
+
+            RiwayatStatus::create([
+                'laporan_id' => $laporan->id,
+                'user_id' => $warga->id,
+                'status' => 'selesai',
+                'keterangan' => 'Warga memberikan penilaian hasil perbaikan: '.$umpanBalik->rating.' bintang ("'.$ulasan.'")',
+                'created_at' => now(),
+            ]);
+
+            return $umpanBalik;
+        });
+    }
 }

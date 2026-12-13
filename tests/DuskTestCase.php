@@ -49,11 +49,46 @@ abstract class DuskTestCase extends BaseTestCase
 
         Browser::$supportsRemoteLogs = [];
 
+        if (! Browser::hasMacro('visualLogin')) {
+            Browser::macro('visualLogin', function ($user, string $password = 'password') {
+                /** @var Browser $this */
+                return $this->visit('/login')
+                    ->pause(600)
+                    ->typeSlowly('email', is_string($user) ? $user : $user->email, 100)
+                    ->pause(400)
+                    ->typeSlowly('password', $password, 100)
+                    ->pause(500)
+                    ->click('button[type="submit"]')
+                    ->pause(1200);
+            });
+        }
+
         // Slow-motion interaksi otomatis (menambahkan jeda setiap kali ada aksi)
-        \Laravel\Dusk\Browser::macro('slowMo', function (int $ms = 1000) {
-            /** @var \Laravel\Dusk\Browser $this */
-            return $this->pause($ms);
-        });
+        if (! Browser::hasMacro('slowMo')) {
+            Browser::macro('slowMo', function (int $ms = 1000) {
+                /** @var Browser $this */
+                return $this->pause($ms);
+            });
+        }
+    }
+
+    /**
+     * Override runDatabaseMigrations dari trait DatabaseMigrations.
+     * Kita TIDAK mendaftarkan migrate:rollback di akhir test agar seluruh tabel
+     * (termasuk sessions, users, kecamatan, kelurahan) tidak terhapus saat test selesai,
+     * sehingga aplikasi web di http://127.0.0.1:8000 tidak mengalami error "Table sessions doesn't exist".
+     */
+    public function runDatabaseMigrations()
+    {
+        try {
+            if (\App\Models\Kecamatan::count() < 30) {
+                $this->artisan('migrate');
+                $this->seed(\Database\Seeders\DatabaseSeeder::class);
+            }
+        } catch (\Throwable $e) {
+            $this->artisan('migrate');
+            $this->seed(\Database\Seeders\DatabaseSeeder::class);
+        }
     }
 
     /**
@@ -68,6 +103,7 @@ abstract class DuskTestCase extends BaseTestCase
                getenv('DUSK_HEADLESS_DISABLED') !== false ||
                str_contains($argv, '--browse') ||
                str_contains($argv, 'browse');
+    }
     }
 
     /**

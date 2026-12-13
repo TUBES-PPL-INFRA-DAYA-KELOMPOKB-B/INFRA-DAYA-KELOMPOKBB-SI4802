@@ -24,9 +24,9 @@ use App\Http\Controllers\Publik\PetaPublikController;
 use App\Http\Controllers\Publik\TrackingController;
 use App\Http\Controllers\StorageFileController;
 use App\Http\Controllers\Warga\LaporanController;
+use App\Http\Controllers\KomentarLaporanController;
 use App\Http\Controllers\Warga\NotifikasiController as WargaNotifikasiController;
-use App\Http\Controllers\Warga\UmpanBalikController;
-use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Warga\PenilaianController;
 
 /*
 |--------------------------------------------------------------------------
@@ -87,6 +87,7 @@ Route::middleware('auth')->group(function () {
         ->get('/dashboard/kpi-dinas', [DashboardController::class, 'kpiDinasData'])
         ->name('dashboard.kpi-dinas');
 
+    // Profil Pengguna
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
@@ -96,10 +97,11 @@ Route::middleware('auth')->group(function () {
     Route::get('/notifikasi/{notifikasi}/baca', [NotifikasiController::class, 'baca'])->name('notifikasi.baca');
     Route::post('/notifikasi/tandai-semua', [NotifikasiController::class, 'tandaiSemuaDibaca'])->name('notifikasi.tandai-semua');
 
-    // PBI-23: Kolom Komentar Interaktif
-    Route::post('/laporan/{laporan}/komentar', [KomentarController::class, 'store'])->name('laporan.komentar.store');
+    // PBI-29: Kolom Komentar Laporan (Multi-peran: Warga Pelapor, Admin DSDABM, Petugas Lapangan)
+    Route::get('/laporan/{laporan}/komentar', [KomentarLaporanController::class, 'show'])->name('laporan.komentar.show');
+    Route::post('/laporan/{laporan}/komentar', [KomentarLaporanController::class, 'store'])->name('laporan.komentar.store');
 
-    // Route Warga Terotentikasi (Riwayat, Edit, Pembatalan, Umpan Balik)
+    // Route Warga Terotentikasi (Riwayat, Edit, Pembatalan, Penilaian, dan Notifikasi)
     Route::middleware('role:warga')->prefix('warga')->name('warga.')->group(function () {
         Route::get('/laporan-saya', [LaporanController::class, 'index'])->name('laporan.saya');
         Route::get('/laporan/{laporan}', [LaporanController::class, 'show'])->name('laporan.show');
@@ -108,6 +110,10 @@ Route::middleware('auth')->group(function () {
         Route::delete('/laporan/{laporan}', [LaporanController::class, 'destroy'])->name('laporan.destroy');
         Route::post('/laporan/{laporan}/batal', [LaporanController::class, 'destroy'])->name('laporan.batal');
         Route::post('/laporan/{laporan}/umpan-balik', [UmpanBalikController::class, 'store'])->name('laporan.umpan-balik');
+
+        // PBI-30: Penilaian Hasil Perbaikan (Rating & Ulasan)
+        Route::get('/laporan/{laporan}/penilaian', [PenilaianController::class, 'show'])->name('laporan.penilaian');
+        Route::post('/laporan/{laporan}/penilaian', [PenilaianController::class, 'store'])->name('laporan.penilaian.store');
 
         // PBI-28: Sistem Notifikasi Status Laporan
         Route::get('/notifikasi', [WargaNotifikasiController::class, 'index'])->name('notifikasi.index');
