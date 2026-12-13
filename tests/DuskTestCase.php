@@ -76,40 +76,6 @@ abstract class DuskTestCase extends BaseTestCase
     }
 
     /**
-     * Buat instance browser baru menggunakan VisualBrowser agar seluruh pengetikan,
-     * pemilihan dropdown, klik tombol, dan navigasi berjalan perlahan secara otomatis.
-     *
-     * @param  \Facebook\WebDriver\Remote\RemoteWebDriver  $driver
-     * @return \Laravel\Dusk\Browser
-     */
-    protected function newBrowser($driver)
-    {
-        return new VisualBrowser($driver);
-    }
-
-    /**
-     * Pastikan browser selalu tampil dalam mode maximized.
-     */
-    protected function shouldStartMaximized(): bool
-    {
-        return true;
-    }
-
-    /**
-     * Tentukan apakah headless dinonaktifkan.
-     * Default: SELALU NONAKTIFKAN HEADLESS (return true) agar browser Chrome selalu terbuka kasat mata.
-     */
-    protected function hasHeadlessDisabled(): bool
-    {
-        // Hanya aktifkan headless jika env DUSK_HEADLESS=true secara eksplisit di-set
-        if (env('DUSK_HEADLESS', false) === true || (isset($_ENV['DUSK_HEADLESS']) && $_ENV['DUSK_HEADLESS'] === 'true')) {
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
      * Create the RemoteWebDriver instance.
      */
     protected function driver(): RemoteWebDriver

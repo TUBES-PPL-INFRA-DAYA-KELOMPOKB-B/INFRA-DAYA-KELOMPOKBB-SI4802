@@ -16,6 +16,7 @@ class UmpanBalik extends Model
         'laporan_id',
         'warga_id',
         'rating',
+        'ulasan',
         'komentar',
         'kecepatan_penanganan',
         'kualitas_perbaikan',
@@ -40,5 +41,10 @@ class UmpanBalik extends Model
     public function warga(): BelongsTo
     {
         return $this->belongsTo(User::class, 'warga_id');
+    }
+
+    public function getUlasanTextAttribute(): ?string
+    {
+        return $this->ulasan ?? $this->komentar;
     }
 }

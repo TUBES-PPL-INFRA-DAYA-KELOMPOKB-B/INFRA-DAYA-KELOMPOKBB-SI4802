@@ -24,10 +24,15 @@
             </div>
 
             <!-- Action buttons (Ubah / Batal jika status menunggu) -->
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
                 <a href="{{ route('warga.laporan.saya') }}" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-sm font-medium transition-colors">
                     Kembali
                 </a>
+                @if($laporan->status === 'selesai')
+                    <a href="{{ route('warga.laporan.penilaian', $laporan->id) }}" dusk="btn-beri-penilaian" class="px-4 py-2 bg-[#1F3A5F] hover:bg-[#172c48] text-white rounded-xl text-sm font-bold transition-colors shadow-xs">
+                        {{ $laporan->umpanBalik ? 'Lihat Penilaian' : 'Beri penilaian' }}
+                    </a>
+                @endif
                 @if($laporan->canBeModifiedByWarga())
                     <a href="{{ route('warga.laporan.edit', $laporan->id) }}" dusk="btn-edit-laporan" class="px-4 py-2 bg-[#0E7C86] hover:bg-[#0b636b] text-white rounded-xl text-sm font-medium transition-colors">
                         Ubah Laporan

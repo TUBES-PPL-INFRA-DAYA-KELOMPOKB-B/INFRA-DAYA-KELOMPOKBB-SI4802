@@ -21,6 +21,7 @@ use App\Http\Controllers\Publik\TrackingController;
 use App\Http\Controllers\StorageFileController;
 use App\Http\Controllers\Warga\LaporanController;
 use App\Http\Controllers\Warga\NotifikasiController;
+use App\Http\Controllers\Warga\PenilaianController;
 use App\Http\Controllers\Warga\UmpanBalikController;
 use Illuminate\Support\Facades\Route;
 
@@ -114,6 +115,13 @@ Route::middleware('auth')->group(function () {
 
             Route::post('/laporan/{laporan}/umpan-balik', [UmpanBalikController::class, 'store'])
                 ->name('laporan.umpan-balik');
+
+            // PBI-30: Penilaian Hasil Perbaikan (Rating & Ulasan)
+            Route::get('/laporan/{laporan}/penilaian', [PenilaianController::class, 'show'])
+                ->name('laporan.penilaian');
+
+            Route::post('/laporan/{laporan}/penilaian', [PenilaianController::class, 'store'])
+                ->name('laporan.penilaian.store');
 
             // PBI-28: Sistem Notifikasi Status Laporan
             Route::get('/notifikasi', [NotifikasiController::class, 'index'])

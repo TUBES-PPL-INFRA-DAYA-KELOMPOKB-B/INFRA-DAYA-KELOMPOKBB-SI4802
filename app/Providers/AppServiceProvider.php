@@ -11,6 +11,7 @@ use App\Observers\LaporanKerusakanObserver;
 use App\Policies\KomentarLaporanPolicy;
 use App\Policies\LaporanPolicy;
 use App\Policies\NotifikasiPolicy;
+use App\Policies\UmpanBalikPolicy;
 use App\Services\UserLogService;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
@@ -45,6 +46,9 @@ class AppServiceProvider extends ServiceProvider
 
         Gate::define('view-komentar', [KomentarLaporanPolicy::class, 'viewKomentar']);
         Gate::define('create-komentar', [KomentarLaporanPolicy::class, 'createKomentar']);
+
+        Gate::define('view-penilaian', [UmpanBalikPolicy::class, 'viewPenilaian']);
+        Gate::define('create-penilaian', [UmpanBalikPolicy::class, 'createPenilaian']);
 
         LaporanKerusakan::observe(LaporanKerusakanObserver::class);
         DisposisiPenugasan::observe(DisposisiPenugasanObserver::class);
