@@ -27,9 +27,19 @@
                     </p>
                 </div>
 
-                <div class="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2 text-xs text-slate-600">
-                    <span class="block text-[11px] text-slate-400">Endpoint JSON (KF-31.7)</span>
-                    <span class="font-mono font-semibold text-slate-700" data-sla-endpoint="{{ $slaDataEndpoint }}">GET /sla/data</span>
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <a
+                        href="{{ route('sla.standar.index') }}"
+                        dusk="link-standar-sla"
+                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm transition-colors"
+                    >
+                        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <span>Standar Target Waktu</span>
+                    </a>
+                    <div class="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2 text-xs text-slate-600">
+                        <span class="block text-[11px] text-slate-400">Endpoint JSON (KF-31.7)</span>
+                        <span class="font-mono font-semibold text-slate-700" data-sla-endpoint="{{ $slaDataEndpoint }}">GET /sla/data</span>
+                    </div>
                 </div>
             </div>
 

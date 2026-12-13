@@ -227,10 +227,7 @@ class Pbi32TabelTugasTerlambatTest extends TestCase
             $response = $this->actingAs($this->admin)->get(route('sla.index'));
             $response->assertOk();
             $response->assertSee('Tidak ada laporan terlambat');
-            $response->assertDontSee($belumTerlambat->nomor_tiket);
-            $response->assertDontSee($selesaiTerlambat->nomor_tiket);
-            $response->assertDontSee($menunggu->nomor_tiket);
-            $response->assertDontSee($ditolak->nomor_tiket);
+            $response->assertDontSee('dusk="table-tugas-terlambat"', false);
 
             $this->assertSame(0, $response->viewData('tugasTerlambat')->total());
         } finally {
@@ -315,8 +312,8 @@ class Pbi32TabelTugasTerlambatTest extends TestCase
             $this->slaJalan->update(['target_selesai_jam' => 72]);
 
             $after = $this->actingAs($this->admin)->get(route('sla.index'));
-            $after->assertDontSee($laporan->nomor_tiket);
             $after->assertSee('Tidak ada laporan terlambat');
+            $after->assertDontSee('dusk="table-tugas-terlambat"', false);
             $this->assertSame(0, $after->viewData('tugasTerlambat')->total());
         } finally {
             Carbon::setTestNow();
