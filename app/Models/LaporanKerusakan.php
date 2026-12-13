@@ -90,6 +90,11 @@ class LaporanKerusakan extends Model
         return $this->hasMany(Komentar::class, 'laporan_id')->orderBy('created_at', 'asc');
     }
 
+    public function komentarLaporan(): HasMany
+    {
+        return $this->komentar();
+    }
+
     /**
      * Cek apakah laporan masih dapat diubah atau dibatalkan oleh warga.
      */
