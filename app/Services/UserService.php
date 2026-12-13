@@ -138,17 +138,20 @@ class UserService
     }
 
     /**
-     * AC 5.2: Aksi khusus untuk mengubah peran (role) pengguna secara langsung.
+     * [PBI-05 / AC 5.2 & TC02-02, TC02-04] Mengubah peran (role) pengguna secara langsung.
+     * Menerapkan aturan bisnis: Anti Self-Demotion dan pencegahan demosi Admin aktif terakhir.
      */
     public function updateUserRole(int $id, string $newRole): User
     {
         return DB::transaction(function () use ($id, $newRole) {
             $user = User::findOrFail($id);
 
+            // [PBI-05 / TC02-04] Proteksi Anti Self-Demotion: Admin dilarang mengubah role akunnya sendiri
             if (auth()->id() === $user->id && $newRole !== $user->role) {
                 throw new \DomainException('Anda tidak dapat mengubah role akun Anda sendiri.');
             }
 
+            // [PBI-05] Proteksi Integritas: Sistem harus mempertahankan minimal 1 Admin aktif
             if ($user->isLastActiveAdmin() && $newRole !== 'admin') {
                 throw new \DomainException('Tidak dapat menurunkan role Admin aktif terakhir. Sistem harus memiliki setidaknya satu Admin yang aktif.');
             }
@@ -156,7 +159,7 @@ class UserService
             $oldRole = $user->role;
             $user->update(['role' => $newRole]);
 
-            // AC 6.3: Catat perubahan peran
+            // [PBI-06 / AC 6.3] Catat mutasi perubahan peran ke tabel audit log
             $this->logService->log(
                 'role_changed',
                 $user->id,
@@ -168,15 +171,20 @@ class UserService
         });
     }
 
+    /**
+     * [PBI-04 & PBI-06 / TC01-10, TC-LOG-01, TC-LOG-02] Mengubah status aktivasi pengguna (Aktif/Nonaktif).
+     */
     public function toggleUserStatus(int $id, ?string $reason = null): User
     {
         return DB::transaction(function () use ($id, $reason) {
             $user = User::findOrFail($id);
 
+            // [PBI-04 / TC01-12] Proteksi Anti Self-Lockout: Admin dilarang menonaktifkan akun sendiri
             if (auth()->id() === $user->id) {
                 throw new \DomainException('Anda tidak dapat menonaktifkan akun Anda sendiri saat sedang masuk.');
             }
 
+            // [PBI-05] Proteksi Integritas: Dilarang menonaktifkan satu-satunya Admin yang aktif
             if ($user->is_active && $user->isLastActiveAdmin()) {
                 throw new \DomainException('Tidak dapat menonaktifkan Admin aktif terakhir. Sistem harus memiliki setidaknya satu Admin yang aktif.');
             }
@@ -186,7 +194,7 @@ class UserService
             $user->deactivated_at = $user->is_active ? null : now();
             $user->save();
 
-            // AC 6.2: Pencatatan aktivasi / nonaktivasi
+            // [PBI-06 / AC 6.2] Catat aktivitas aktivasi atau nonaktivasi ke log audit
             $action = $user->is_active ? 'account_activated' : 'account_deactivated';
             $this->logService->log(
                 $action,
@@ -200,13 +208,18 @@ class UserService
         });
     }
 
+    /**
+     * [PBI-04 / IFD-8 / TC01-07, TC01-08, TC01-09] Menghapus akun pengguna dari database.
+     * Menerapkan aturan bisnis: Tolak penghapusan jika akun memiliki riwayat transaksi (laporan/disposisi).
+     */
     public function deleteUser(int $id): bool
     {
         return DB::transaction(function () use ($id) {
             $user = User::findOrFail($id);
 
+            // [PBI-04] Proteksi Riwayat Transaksi: Jika pernah buat laporan atau tugas, tolak hard-delete
             if ($user->hasRelatedData()) {
-                throw new \DomainException('Pengguna tidak dapat dihapus karena memiliki riwayat laporan atau penugasan terkait.');
+                throw new \DomainException('Pengguna tidak dapat dihapus karena memiliki riwayat transaksi laporan atau penugasan terkait dan hanya dapat dinonaktifkan.');
             }
 
             $userData = $user->only(['name', 'email', 'role']);
@@ -216,7 +229,7 @@ class UserService
                 FileUploadService::deletePublicFile($user->avatar);
             }
 
-            // AC 6.3: Catat log penghapusan sebelum record user dihapus (FK ON DELETE SET NULL)
+            // [PBI-06 / AC 6.3] Catat log penghapusan sebelum record user dihapus (FK ON DELETE SET NULL)
             $this->logService->log('user_deleted', $user->id, $userData, null);
 
             return (bool) $user->delete();

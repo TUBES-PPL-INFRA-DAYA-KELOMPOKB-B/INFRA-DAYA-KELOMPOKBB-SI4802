@@ -52,8 +52,11 @@
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <!-- Kolom Kiri: Rincian & Foto Bukti -->
+            <!-- Kolom Kiri: Linimasa Status, Rincian & Foto Bukti -->
             <div class="lg:col-span-2 space-y-6">
+                <!-- PBI-25: Komponen Linimasa Status (Timeline Stepper) -->
+                <x-timeline-status :laporan="$laporan" :timeline="$timeline" />
+
                 <x-card class="p-6 space-y-5">
                     <div class="flex items-center justify-between border-b border-slate-100 pb-2">
                         <h2 class="text-base font-bold text-slate-800">Foto Bukti Kerusakan</h2>
@@ -94,8 +97,8 @@
                     @endif
                 </x-card>
 
-                @if($laporan->status === 'selesai')
-                    <!-- Dokumentasi Hasil Perbaikan Lapangan -->
+                @if($laporan->status === 'selesai' && auth()->id() === $laporan->warga_id)
+                    <!-- Panel Hasil Perbaikan -->
                     <x-card class="p-6 space-y-4 border-2 border-emerald-100">
                         <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                             <div class="flex items-center gap-2">
@@ -144,14 +147,18 @@
 
                     <!-- MODUL EVALUASI & UMPAN BALIK WARGA -->
                     @if($laporan->umpanBalik)
-                        <!-- Tampilan Umpan Balik yang Sudah Dikirim -->
-                        <x-card class="p-6 space-y-4 border-2 border-amber-200 bg-gradient-to-br from-amber-50/40 via-white to-amber-50/20">
-                            <div class="flex items-center justify-between border-b border-amber-100 pb-3">
+                        @php
+                            $skorRating = $laporan->umpanBalik->skor_rating ?? $laporan->umpanBalik->rating;
+                            $ulasanText = $laporan->umpanBalik->ulasan ?? $laporan->umpanBalik->komentar;
+                        @endphp
+                        <!-- Tampilan Read-Only Sudah Dinilai -->
+                        <x-card dusk="umpan-balik-readonly" class="p-6 space-y-4 rounded-2xl border border-slate-200 bg-white">
+                            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                                 <div class="flex items-center gap-2">
-                                    <span class="inline-flex items-center justify-center h-6 w-6 rounded-full bg-amber-500 text-white text-xs font-black">&check;</span>
-                                    <h2 class="text-base font-bold text-slate-900">Ulasan &amp; Evaluasi Anda</h2>
+                                    <span class="inline-flex items-center justify-center h-6 w-6 rounded-full bg-blue-600 text-white text-xs font-black">&check;</span>
+                                    <h2 class="text-base font-bold text-slate-900">Sudah Dinilai</h2>
                                 </div>
-                                <span class="text-xs font-semibold text-amber-700 bg-amber-100 px-2.5 py-0.5 rounded-full">
+                                <span class="text-xs font-semibold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full">
                                     {{ $laporan->umpanBalik->created_at->translatedFormat('d M Y') }}
                                 </span>
                             </div>
@@ -160,7 +167,7 @@
                                 <div class="flex items-center gap-3">
                                     <div class="flex items-center text-amber-400 text-lg">
                                         @for($i = 1; $i <= 5; $i++)
-                                            @if($i <= $laporan->umpanBalik->rating)
+                                            @if($i <= $skorRating)
                                                 <svg class="h-6 w-6 fill-current text-amber-400" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/></svg>
                                             @else
                                                 <svg class="h-6 w-6 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"/></svg>
@@ -168,13 +175,13 @@
                                         @endfor
                                     </div>
                                     <span class="text-sm font-black text-slate-800">
-                                        {{ $laporan->umpanBalik->rating }} dari 5 Bintang
+                                        {{ $skorRating }} dari 5 Bintang
                                     </span>
                                 </div>
 
-                                @if($laporan->umpanBalik->komentar)
-                                    <div class="p-3 bg-white rounded-xl border border-amber-200/70 text-xs sm:text-sm text-slate-700 italic">
-                                        "{{ $laporan->umpanBalik->komentar }}"
+                                @if($ulasanText)
+                                    <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs sm:text-sm text-slate-700 italic">
+                                        "{{ $ulasanText }}"
                                     </div>
                                 @endif
 
@@ -198,44 +205,53 @@
                         </x-card>
                     @else
                         <!-- Form Input Evaluasi & Rating Baru -->
-                        <x-card class="p-6 space-y-4 border-2 border-[#0E7C86]/30 bg-gradient-to-br from-teal-50/30 via-white to-slate-50">
+                        <x-card class="p-6 space-y-4 rounded-2xl border border-slate-200 bg-white">
                             <div>
                                 <div class="flex items-center gap-2 mb-1">
-                                    <span class="inline-flex items-center justify-center h-5 w-5 rounded-full bg-[#0E7C86] text-white text-xs font-bold">&starf;</span>
-                                    <h2 class="text-base font-bold text-slate-900">Evaluasi Kepuasan Perbaikan</h2>
+                                    <span class="inline-flex items-center justify-center h-5 w-5 rounded-full bg-blue-600 text-white text-xs font-bold">&starf;</span>
+                                    <h2 class="text-base font-bold text-slate-900">Penilaian &amp; Ulasan Hasil Perbaikan</h2>
                                 </div>
                                 <p class="text-xs text-slate-500">
                                     Bagaimana kepuasan Anda terhadap hasil penanganan perbaikan fasilitas ini? Masukan Anda sangat berharga bagi peningkatan layanan DSDABM Kota Bandung.
                                 </p>
                             </div>
 
-                            <form action="{{ route('warga.laporan.umpan-balik', $laporan->id) }}" method="POST" class="space-y-4">
+                            <form action="{{ route('warga.laporan.umpan-balik', $laporan->id) }}" method="POST" class="space-y-4" x-data="{ selectedRating: {{ (int) old('skor_rating', 0) }}, hoverRating: 0 }">
                                 @csrf
 
                                 <!-- Rating Bintang Utama (1 - 5) -->
                                 <div>
                                     <label class="block text-xs font-bold text-slate-700 mb-2">
-                                        Tingkat Kepuasan Keseluruhan <span class="text-rose-500">*</span>
+                                        Skor Rating (1 - 5 Bintang) <span class="text-rose-500">*</span>
                                     </label>
-                                    <div class="flex items-center gap-3">
+                                    <div class="flex items-center gap-3" @mouseleave="hoverRating = 0">
                                         @for($star = 1; $star <= 5; $star++)
-                                            <label for="star_{{ $star }}" dusk="rating-star-{{ $star }}" class="cursor-pointer group flex flex-col items-center">
+                                            <label
+                                                for="star_{{ $star }}"
+                                                dusk="rating-star-{{ $star }}"
+                                                @mouseenter="hoverRating = {{ $star }}"
+                                                @click="selectedRating = {{ $star }}"
+                                                class="cursor-pointer group flex flex-col items-center"
+                                            >
                                                 <input
                                                     type="radio"
                                                     id="star_{{ $star }}"
-                                                    name="rating"
+                                                    name="skor_rating"
                                                     value="{{ $star }}"
-                                                    {{ (old('rating') == $star || ($star === 5 && !old('rating'))) ? 'checked' : '' }}
-                                                    class="peer sr-only"
+                                                    {{ old('skor_rating') == $star ? 'checked' : '' }}
+                                                    class="sr-only"
                                                 >
-                                                <div class="h-10 w-10 rounded-xl border border-slate-200 flex items-center justify-center text-slate-400 peer-checked:bg-brand-amber peer-checked:border-amber-400 peer-checked:text-slate-950 peer-checked:shadow-md transition">
+                                                <div
+                                                    :class="(hoverRating ? {{ $star }} <= hoverRating : {{ $star }} <= selectedRating) ? 'bg-amber-400 border-amber-400 text-slate-950 shadow-sm' : 'border-slate-200 text-slate-400 bg-white'"
+                                                    class="h-10 w-10 rounded-xl border flex items-center justify-center transition-colors"
+                                                >
                                                     <svg class="h-5 w-5 fill-current" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/></svg>
                                                 </div>
                                                 <span class="text-[10px] font-bold text-slate-500 mt-1">{{ $star }} &starf;</span>
                                             </label>
                                         @endfor
                                     </div>
-                                    @error('rating')
+                                    @error('skor_rating')
                                         <p class="text-xs text-rose-600 mt-1 font-semibold">{{ $message }}</p>
                                     @enderror
                                 </div>
@@ -282,18 +298,18 @@
 
                                 <!-- Textarea Ulasan / Saran -->
                                 <div>
-                                    <label for="komentar" class="block text-xs font-bold text-slate-700 mb-1">
-                                        Komentar atau Saran (Opsional)
+                                    <label for="ulasan" class="block text-xs font-bold text-slate-700 mb-1">
+                                        Ulasan Hasil Perbaikan (Opsional)
                                     </label>
                                     <textarea
-                                        name="komentar"
-                                        id="komentar"
+                                        name="ulasan"
+                                        id="ulasan"
                                         dusk="input-komentar"
                                         rows="3"
                                         placeholder="Tuliskan pengalaman atau saran Anda terhadap perbaikan fisik ini..."
-                                        class="w-full text-xs rounded-xl border-slate-300 focus:ring-2 focus:ring-[#0E7C86] p-3"
-                                    >{{ old('komentar') }}</textarea>
-                                    @error('komentar')
+                                        class="w-full text-xs rounded-xl border-slate-300 focus:ring-2 focus:ring-blue-600 p-3"
+                                    >{{ old('ulasan') }}</textarea>
+                                    @error('ulasan')
                                         <p class="text-xs text-rose-600 mt-1 font-semibold">{{ $message }}</p>
                                     @enderror
                                 </div>
@@ -302,10 +318,10 @@
                                     <button
                                         type="submit"
                                         dusk="btn-submit-umpan-balik"
-                                        class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0E7C86] hover:bg-[#0b636b] text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-700/20 transition cursor-pointer"
+                                        class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold shadow-sm transition cursor-pointer"
                                     >
                                         <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                                        <span>Kirim Evaluasi Kepuasan</span>
+                                        <span>Kirim Penilaian</span>
                                     </button>
                                 </div>
                             </form>
@@ -329,12 +345,21 @@
 
             <!-- Kolom Kanan: Status Timeline & Metadata -->
             <div class="space-y-6">
+                <x-card class="p-6 space-y-3">
+                    <h2 class="text-base font-bold text-slate-800 border-b border-slate-100 pb-2">Dukungan Masyarakat</h2>
+                    <x-upvote-button :laporan="$laporan" compact />
+                </x-card>
+
                 <x-card class="p-6 space-y-4">
                     <h2 class="text-base font-bold text-slate-800 border-b border-slate-100 pb-2">Informasi Wilayah</h2>
                     <div class="text-xs space-y-2.5">
                         <div>
                             <span class="text-slate-400 block">Kategori Infrastruktur:</span>
                             <span class="font-semibold text-slate-800 text-sm">{{ $laporan->kategori->nama_kategori }}</span>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 block">Tingkat Keparahan / Prioritas:</span>
+                            <span class="font-semibold text-slate-800 capitalize">{{ ucfirst($laporan->prioritas ?? ($laporan->kategori->tingkat_keparahan_default ?? 'Sedang')) }}</span>
                         </div>
                         <div>
                             <span class="text-slate-400 block">Kecamatan:</span>
@@ -364,11 +389,34 @@
             </div>
         </div>
 
-        <!-- PBI-29: Kolom Komentar & Ketentuan Diskusi -->
-        <div class="pt-2">
-            @include('komentar._thread', ['laporan' => $laporan])
-        </div>
+        <!-- PBI-23: Kolom Komentar Interaktif -->
+        <x-komentar-section :laporan="$laporan" />
     </div>
+
+    @if(session('umpan_balik_success'))
+        <div
+            x-data="{ open: true }"
+            x-show="open"
+            dusk="umpan-balik-success-modal"
+            class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 text-center space-y-4">
+                <div class="mx-auto h-12 w-12 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center">
+                    <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                </div>
+                <h3 class="text-base font-bold text-slate-900">Penilaian Berhasil Dikirim</h3>
+                <p class="text-sm text-slate-600">{{ session('umpan_balik_success') }}</p>
+                <button
+                    type="button"
+                    @click="open = false"
+                    dusk="btn-tutup-modal-umpan-balik"
+                    class="w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-white py-2.5 text-sm font-bold transition cursor-pointer"
+                >
+                    Tutup
+                </button>
+            </div>
+        </div>
+    @endif
 
     @if($laporan->canBeModifiedByWarga())
         <!-- Modal Konfirmasi Batal (PBI-9) -->

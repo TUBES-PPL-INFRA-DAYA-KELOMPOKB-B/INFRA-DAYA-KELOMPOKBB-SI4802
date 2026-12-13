@@ -501,6 +501,9 @@
                 </x-card>
             </div>
         </div>
+
+        <!-- PBI-23: Kolom Komentar Interaktif -->
+        <x-komentar-section :laporan="$disposisi->laporan" />
     </div>
 
     <!-- Leaflet JS Initialization (FR-19.6) -->

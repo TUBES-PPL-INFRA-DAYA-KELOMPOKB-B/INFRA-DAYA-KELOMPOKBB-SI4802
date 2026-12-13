@@ -42,11 +42,17 @@ class UmpanBalikService
         }
 
         return DB::transaction(function () use ($laporan, $warga, $data) {
+            $skor = (int) ($data['skor_rating'] ?? $data['rating']);
+            $ulasanRaw = $data['ulasan'] ?? $data['komentar'] ?? null;
+            $ulasan = $ulasanRaw !== null ? trim(strip_tags((string) $ulasanRaw)) : null;
+
             $umpanBalik = UmpanBalik::create([
                 'laporan_id' => $laporan->id,
                 'warga_id' => $warga->id,
-                'rating' => (int) $data['rating'],
-                'komentar' => isset($data['komentar']) ? trim((string) $data['komentar']) : null,
+                'skor_rating' => $skor,
+                'ulasan' => $ulasan === '' ? null : $ulasan,
+                'rating' => $skor,
+                'komentar' => $ulasan === '' ? null : $ulasan,
                 'kecepatan_penanganan' => isset($data['kecepatan_penanganan']) && $data['kecepatan_penanganan'] !== '' ? (int) $data['kecepatan_penanganan'] : null,
                 'kualitas_perbaikan' => isset($data['kualitas_perbaikan']) && $data['kualitas_perbaikan'] !== '' ? (int) $data['kualitas_perbaikan'] : null,
                 'is_tampil_publik' => true,
@@ -57,7 +63,7 @@ class UmpanBalikService
                 'laporan_id' => $laporan->id,
                 'user_id' => $warga->id,
                 'status' => 'selesai',
-                'keterangan' => 'Warga memberikan evaluasi kepuasan: '.$umpanBalik->rating.' bintang'.($umpanBalik->komentar ? ' ("'.$umpanBalik->komentar.'")' : ''),
+                'keterangan' => 'Warga memberikan evaluasi kepuasan: '.$umpanBalik->skor_rating.' bintang'.($umpanBalik->ulasan ? ' ("'.$umpanBalik->ulasan.'")' : ''),
                 'created_at' => now(),
             ]);
 

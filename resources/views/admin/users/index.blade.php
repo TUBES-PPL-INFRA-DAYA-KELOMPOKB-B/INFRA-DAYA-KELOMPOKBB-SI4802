@@ -1,6 +1,6 @@
 <x-admin-layout title="Kelola Pengguna">
     <div class="space-y-6">
-        <!-- Header Page -->
+        {{-- [PBI-04 / IFD-8] Header Halaman & Tombol Tambah Pengguna Baru --}}
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-slate-200">
             <div>
                 <h1 class="text-2xl font-bold text-[#1F3A5F] tracking-tight">Kelola Pengguna</h1>
@@ -14,7 +14,7 @@
             </div>
         </div>
 
-        <!-- Filter & Search Bar -->
+        {{-- [PBI-04 & PBI-05] Filter & Pencarian: Search nama/email/telepon dan Filter Role RBAC --}}
         <x-card class="p-4">
             <form method="GET" action="{{ route('admin.users.index') }}" class="flex flex-col sm:flex-row gap-3">
                 <div class="flex-1 relative">
@@ -30,6 +30,7 @@
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                     </svg>
                 </div>
+                {{-- [PBI-05] Dropdown Filter Berdasarkan 4 Peran Resmi (Admin, Petugas, Pimpinan, Warga) --}}
                 <div class="w-full sm:w-48">
                     <select
                         name="role"
@@ -98,6 +99,7 @@
                                             </div>
                                         </div>
                                     </td>
+                                    {{-- [PBI-05] Kolom Peran dengan badge warna sesuai role pengguna --}}
                                     <td class="px-6 py-4">
                                         @if($user->role === 'admin')
                                             <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">Admin</span>
@@ -112,6 +114,7 @@
                                     <td class="px-6 py-4 text-xs text-slate-500">
                                         {{ $user->phone ?? '-' }}
                                     </td>
+                                    {{-- [PBI-04 / IFD-8] Kolom Status Akun: Tombol Interaktif Toggle Aktif / Nonaktif (Soft Deactivation) --}}
                                     <td class="px-6 py-4">
                                         <form method="POST" action="{{ route('admin.users.toggle-active', $user->id) }}">
                                             @csrf
@@ -130,6 +133,7 @@
                                     <td class="px-6 py-4 text-xs text-slate-500 whitespace-nowrap">
                                         {{ $user->created_at ? $user->created_at->format('d M Y') : '-' }}
                                     </td>
+                                    {{-- [PBI-04] Kolom Aksi: Detail, Ubah Data, dan Hapus (Dilindungi Anti Self-Delete) --}}
                                     <td class="px-6 py-4 text-right">
                                         <div class="flex items-center justify-end gap-2">
                                             <a href="{{ route('admin.users.show', $user->id) }}" class="p-1.5 text-slate-400 hover:text-[#1F3A5F] rounded-lg hover:bg-slate-100 transition-colors" title="Lihat Detail" dusk="show-btn-{{ $user->id }}">
@@ -138,6 +142,7 @@
                                             <a href="{{ route('admin.users.edit', $user->id) }}" class="p-1.5 text-slate-400 hover:text-[#0E7C86] rounded-lg hover:bg-slate-100 transition-colors" title="Ubah Data">
                                                 <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                                             </a>
+                                            {{-- [PBI-04 / TC01-12] Proteksi Akun Sendiri: Admin tidak dapat menghapus akunnya sendiri yang sedang login --}}
                                             @if(auth()->id() !== $user->id)
                                                 <button
                                                     type="button"
@@ -166,7 +171,7 @@
         </x-card>
     </div>
 
-    <!-- Modal Konfirmasi Hapus -->
+    {{-- [PBI-04 / IFD-8] Modal Pop-up Dialog Konfirmasi Hapus Akun Pengguna --}}
     <div id="deleteModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
         <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
             <div class="h-12 w-12 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
