@@ -8,7 +8,7 @@ use App\Models\Kelurahan;
 use App\Models\LaporanKerusakan;
 use App\Models\UmpanBalik;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Tests\PreservedDatabaseMigrations;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
 
@@ -17,7 +17,7 @@ use Tests\DuskTestCase;
  */
 class UmpanBalikTest extends DuskTestCase
 {
-    use DatabaseMigrations;
+    use PreservedDatabaseMigrations;
 
     private function createData(): array
     {

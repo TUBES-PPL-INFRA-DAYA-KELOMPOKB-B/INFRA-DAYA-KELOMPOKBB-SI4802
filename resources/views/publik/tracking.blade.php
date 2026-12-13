@@ -28,8 +28,8 @@
                             name="nomor_tiket"
                             dusk="input-lacak-tiket"
                             value="{{ $nomorTiket }}"
-                            placeholder="Contoh: INFRA-20261014-0001"
-                            required
+                            aria-label="Cari Nomor Tiket / Kode Laporan"
+                            placeholder="Cari Nomor Tiket / Kode Laporan (Contoh: INFRA-20261014-0001)"
                             class="w-full rounded-xl border border-slate-300 bg-white pl-11 pr-4 py-3 text-sm text-slate-800 placeholder-slate-400 focus:border-[#0A2240] focus:ring-1 focus:ring-[#0A2240] uppercase font-mono font-bold"
                         >
                     </div>
@@ -42,6 +42,12 @@
                         <span>Cari Laporan</span>
                     </button>
                 </form>
+
+                @if (!empty($validationError))
+                    <div dusk="tracking-validation-error" class="mt-3 p-3 rounded-xl bg-rose-500/20 border border-rose-300/40 text-rose-100 text-xs font-semibold">
+                        {{ $validationError }}
+                    </div>
+                @endif
             </div>
         </section>
 
@@ -143,6 +149,11 @@
                             @endif
                         </div>
                     </x-card>
+
+                    @if(!empty($timeline))
+                        <!-- PBI-25: Komponen Linimasa Status Terintegrasi -->
+                        <x-timeline-status :laporan="$laporan" :timeline="$timeline" />
+                    @endif
 
                     <!-- BEFORE / AFTER PHOTO COMPARISON -->
                     <x-card class="p-6 sm:p-8 space-y-4">
@@ -319,14 +330,14 @@
                 </div>
             @else
                 <!-- Tiket Tidak Ditemukan -->
-                <x-card class="p-10 text-center space-y-4">
+                <x-card class="p-10 text-center space-y-4" dusk="tracking-not-found">
                     <div class="h-16 w-16 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center mx-auto">
                         <svg class="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
                     </div>
                     <div class="max-w-md mx-auto">
                         <h2 class="text-lg font-extrabold text-slate-900">Tiket Tidak Ditemukan</h2>
                         <p class="text-xs sm:text-sm text-slate-500 mt-1">
-                            Nomor tiket <strong class="text-rose-600 font-mono">{{ $nomorTiket }}</strong> tidak terdaftar dalam database INFRA-DAYA. Pastikan nomor tiket yang Anda masukkan sudah benar (misalnya format <em>INFRA-YYYYMMDD-XXXX</em>).
+                            Laporan dengan kode unik tersebut tidak ditemukan. Periksa kembali nomor tiket Anda (<strong class="text-rose-600 font-mono">{{ $nomorTiket }}</strong>).
                         </p>
                     </div>
                     <div class="pt-2">

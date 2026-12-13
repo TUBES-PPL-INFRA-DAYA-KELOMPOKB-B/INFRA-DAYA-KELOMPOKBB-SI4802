@@ -14,7 +14,7 @@ class KelurahanFactory extends Factory
     {
         return [
             'kecamatan_id' => Kecamatan::factory(),
-            'kode_kelurahan' => 'KEL-'.strtoupper(fake()->unique()->lexify('???-###')),
+            'kode_kelurahan' => strtoupper(fake()->unique()->bothify('KL-####??')),
             'nama_kelurahan' => 'Kelurahan '.fake()->streetName(),
         ];
     }

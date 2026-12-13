@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\VerifikasiRequest;
 use App\Models\KategoriInfrastruktur;
 use App\Services\LaporanService;
+use App\Services\TimelineService;
 use App\Services\WilayahService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,6 +17,7 @@ class VerifikasiController extends Controller
     public function __construct(
         protected LaporanService $laporanService,
         protected WilayahService $wilayahService,
+        protected TimelineService $timelineService,
     ) {}
 
     /**
@@ -83,8 +85,9 @@ class VerifikasiController extends Controller
     public function show(int $id): View
     {
         $laporan = $this->laporanService->findLaporan($id);
+        $timeline = $this->timelineService->buildTimeline($laporan);
 
-        return view('admin.verifikasi.show', compact('laporan'));
+        return view('admin.verifikasi.show', compact('laporan', 'timeline'));
     }
 
     /**
