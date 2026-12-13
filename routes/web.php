@@ -76,6 +76,16 @@ Route::middleware('auth')->group(function () {
         ->get('/dashboard/grafik-tren', [DashboardController::class, 'trendData'])
         ->name('dashboard.grafik-tren');
 
+    // PBI-35: Endpoint JSON Tabel Ranking Kecamatan (khusus Admin DSDABM & Pimpinan)
+    Route::middleware('role:admin,pimpinan')
+        ->get('/dashboard/ranking-kecamatan', [DashboardController::class, 'rankingKecamatanData'])
+        ->name('dashboard.ranking-kecamatan');
+
+    // PBI-36: Endpoint JSON Indikator KPI Dinas (khusus Admin DSDABM & Pimpinan)
+    Route::middleware('role:admin,pimpinan')
+        ->get('/dashboard/kpi-dinas', [DashboardController::class, 'kpiDinasData'])
+        ->name('dashboard.kpi-dinas');
+
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');

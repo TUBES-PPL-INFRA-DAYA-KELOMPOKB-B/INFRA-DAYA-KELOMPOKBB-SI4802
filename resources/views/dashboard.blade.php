@@ -193,6 +193,197 @@
                 </div>
             </div>
 
+            <!-- INDIKATOR KPI DINAS & DISTRIBUSI 30 KECAMATAN (PBI-36) -->
+            <x-card class="p-5 sm:p-6 space-y-5" dusk="kpi-dinas-section">
+                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-slate-100 pb-4">
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h2 class="text-base font-bold text-slate-900">Indikator KPI Dinas</h2>
+                            <span
+                                id="kpiCakupanWilayah"
+                                dusk="kpi-cakupan-wilayah"
+                                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200"
+                            >
+                                Cakupan: {{ $kpiData['distribusi_kecamatan']['total_kecamatan'] ?? 0 }} Kecamatan
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-400 mt-1">
+                            Ringkasan kinerja penanganan laporan kerusakan infrastruktur DSDABM Kota Bandung (Jumlah Masuk, Selesai, Persentase Penyelesaian, SLA, dan Distribusi Wilayah).
+                        </p>
+                    </div>
+
+                    <!-- Filter Periode Tanggal KPI (PBI-36) -->
+                    <form
+                        id="kpiFilterForm"
+                        method="GET"
+                        action="{{ url()->current() }}"
+                        dusk="form-filter-kpi"
+                        class="flex flex-wrap items-end gap-2.5"
+                    >
+                        <div>
+                            <label for="kpi_tanggal_mulai" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                                Tanggal Awal
+                            </label>
+                            <input
+                                type="date"
+                                name="kpi_tanggal_mulai"
+                                id="kpi_tanggal_mulai"
+                                dusk="kpi-tanggal-mulai"
+                                value="{{ $kpiTanggalMulai ?? '' }}"
+                                class="text-xs rounded-lg border-slate-300 focus:ring-2 focus:ring-[#0E7C86] py-2 px-2.5 bg-white text-slate-700"
+                            >
+                        </div>
+
+                        <div>
+                            <label for="kpi_tanggal_akhir" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                                Tanggal Akhir
+                            </label>
+                            <input
+                                type="date"
+                                name="kpi_tanggal_akhir"
+                                id="kpi_tanggal_akhir"
+                                dusk="kpi-tanggal-akhir"
+                                value="{{ $kpiTanggalAkhir ?? '' }}"
+                                class="text-xs rounded-lg border-slate-300 focus:ring-2 focus:ring-[#0E7C86] py-2 px-2.5 bg-white text-slate-700"
+                            >
+                        </div>
+
+                        <div class="flex items-center gap-1.5">
+                            <button
+                                type="submit"
+                                id="btnTerapkanKpi"
+                                dusk="btn-terapkan-kpi"
+                                class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#1F3A5F] text-white text-xs font-bold rounded-lg hover:bg-[#162a45] transition"
+                            >
+                                Terapkan
+                            </button>
+                            <button
+                                type="button"
+                                id="btnResetKpi"
+                                dusk="btn-reset-kpi"
+                                class="inline-flex items-center px-3 py-2 bg-slate-100 text-slate-600 text-xs font-semibold rounded-lg hover:bg-slate-200 transition"
+                            >
+                                Reset
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Notifikasi Sistem KPI -->
+                <div
+                    id="kpiNotifikasi"
+                    dusk="kpi-notifikasi"
+                    class="{{ !empty($kpiDbError) || !empty($kpiError) ? '' : 'hidden' }} rounded-xl border px-4 py-3 text-xs font-semibold {{ !empty($kpiDbError) || !empty($kpiError) ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-emerald-50 border-emerald-200 text-emerald-700' }}"
+                >
+                    @if(!empty($kpiDbError))
+                        {{ $kpiDbError }}
+                    @elseif(!empty($kpiError))
+                        {{ $kpiError }}
+                    @endif
+                </div>
+
+                <!-- Kondisi Kosong KPI (Empty State) -->
+                <div
+                    id="kpiEmptyState"
+                    dusk="kpi-empty-state"
+                    class="{{ empty($kpiDbError) && empty($kpiError) && ($kpiData['is_empty'] ?? false) ? '' : 'hidden' }} rounded-xl border border-amber-200 bg-amber-50 px-4 py-5 text-center space-y-1"
+                >
+                    <p class="text-sm font-bold text-amber-800">Belum terdapat data laporan pada periode yang dipilih.</p>
+                    <p class="text-xs text-amber-700">Silakan pilih rentang tanggal lain atau tekan Reset untuk menampilkan seluruh data KPI dinas.</p>
+                </div>
+
+                <!-- Kontainer Indikator KPI & Grafik Distribusi (Disembunyikan saat kosong atau error agar tidak menampilkan angka di luar periode) -->
+                <div
+                    id="kpiContentWrapper"
+                    class="space-y-5 {{ !empty($kpiDbError) || !empty($kpiError) || ($kpiData['is_empty'] ?? false) ? 'hidden' : '' }}"
+                >
+                    <!-- 4 Kartu Indikator KPI Dinas -->
+                    <div id="kpiCardsContainer" dusk="kpi-cards-container" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <!-- 1. Jumlah Laporan Masuk -->
+                        <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-1.5">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Jumlah Laporan Masuk</span>
+                            <p id="kpiJumlahMasuk" dusk="kpi-laporan-masuk" class="text-3xl font-black text-[#1F3A5F]">
+                                {{ $kpiData['jumlah_masuk'] ?? 0 }}
+                            </p>
+                            <p class="text-[11px] text-slate-400">Total aduan pada periode terpilih</p>
+                        </div>
+
+                        <!-- 2. Jumlah Laporan Selesai -->
+                        <div class="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-4 space-y-1.5">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Jumlah Laporan Selesai</span>
+                            <p id="kpiJumlahSelesai" dusk="kpi-laporan-selesai" class="text-3xl font-black text-emerald-600">
+                                {{ $kpiData['jumlah_selesai'] ?? 0 }}
+                            </p>
+                            <p class="text-[11px] text-slate-400">Laporan berstatus Selesai</p>
+                        </div>
+
+                        <!-- 3. Persentase Penyelesaian -->
+                        <div class="rounded-xl border border-teal-200/80 bg-teal-50/40 p-4 space-y-1.5">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-[#0E7C86]">Persentase Penyelesaian</span>
+                            <p id="kpiPersentasePenyelesaian" dusk="kpi-persentase-penyelesaian" class="text-3xl font-black text-[#0E7C86]">
+                                {{ $kpiData['persentase_penyelesaian_label'] ?? '-' }}
+                            </p>
+                            <p id="kpiPersentaseSubtext" class="text-[11px] text-slate-400">
+                                {{ $kpiData['jumlah_selesai'] ?? 0 }} selesai dari {{ $kpiData['jumlah_masuk'] ?? 0 }} total laporan
+                            </p>
+                        </div>
+
+                        <!-- 4. Indikator Pemenuhan SLA (Ketentuan SLA belum ditetapkan -> tanpa angka) -->
+                        <div class="rounded-xl border border-amber-200/80 bg-amber-50/50 p-4 space-y-1.5">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-amber-700">Pemenuhan SLA</span>
+                            <p id="kpiPemenuhanSla" dusk="kpi-pemenuhan-sla" class="text-sm font-extrabold text-amber-800 pt-1">
+                                {{ $kpiData['sla_pesan'] ?? 'Ketentuan SLA belum ditetapkan.' }}
+                            </p>
+                            <p class="text-[11px] text-amber-700/80">Menunggu kesepakatan batas waktu &amp; timestamp pengukuran SLA.</p>
+                        </div>
+                    </div>
+
+                    <!-- Ringkasan Statistik Status -->
+                    <div id="kpiRingkasanStatistik" dusk="kpi-ringkasan-statistik" class="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 border border-slate-200/80 px-4 py-3 text-xs text-slate-600">
+                        <span class="font-bold text-slate-800 mr-1">Ringkasan Statistik:</span>
+                        <span class="px-2 py-0.5 rounded-md bg-white border border-slate-200">
+                            Menunggu Verifikasi: <strong id="kpiStatMenunggu">{{ $kpiData['jumlah_menunggu'] ?? 0 }}</strong>
+                        </span>
+                        <span class="px-2 py-0.5 rounded-md bg-white border border-slate-200">
+                            Diproses: <strong id="kpiStatDiproses">{{ $kpiData['jumlah_diproses'] ?? 0 }}</strong>
+                        </span>
+                        <span class="px-2 py-0.5 rounded-md bg-white border border-slate-200">
+                            Selesai: <strong id="kpiStatSelesai">{{ $kpiData['jumlah_selesai'] ?? 0 }}</strong>
+                        </span>
+                        <span class="px-2 py-0.5 rounded-md bg-white border border-slate-200">
+                            Ditolak: <strong id="kpiStatDitolak">{{ $kpiData['jumlah_ditolak'] ?? 0 }}</strong>
+                        </span>
+                    </div>
+
+                    <!-- Grafik Distribusi Aduan berdasarkan 30 Kecamatan -->
+                    <div class="space-y-3">
+                        <div>
+                            <h3 class="text-sm font-bold text-slate-900">Grafik Distribusi Aduan per Kecamatan</h3>
+                            <p class="text-xs text-slate-400">Persebaran jumlah laporan kerusakan infrastruktur pada seluruh wilayah kecamatan Kota Bandung.</p>
+                        </div>
+                        <div class="h-72 sm:h-80 relative">
+                            <canvas
+                                id="kpiDistribusiKecamatanChart"
+                                dusk="canvas-kpi-distribusi-kecamatan"
+                                data-total="{{ $kpiData['distribusi_kecamatan']['total_distribusi'] ?? 0 }}"
+                            ></canvas>
+                        </div>
+                        <div id="kpiDistribusiRincian" dusk="kpi-distribusi-rincian" class="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100">
+                            @foreach(($kpiData['distribusi_kecamatan']['items'] ?? []) as $dist)
+                                <span
+                                    class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] {{ $dist['jumlah_aduan'] > 0 ? 'bg-teal-50/70 border-teal-200 text-slate-800 font-semibold' : 'bg-slate-50 border-slate-200 text-slate-400' }}"
+                                    data-kecamatan="{{ $dist['nama_kecamatan'] }}"
+                                    data-jumlah="{{ $dist['jumlah_aduan'] }}"
+                                >
+                                    <span>{{ $dist['nama_kecamatan'] }}:</span>
+                                    <strong>{{ $dist['jumlah_aduan'] }}</strong>
+                                </span>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+            </x-card>
+
             <!-- GRAFIK VISUALISASI DATA (CHART.JS) -->
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <!-- Grafik 1 (PBI-34): Grafik Tren Laporan per Periode (Full Width) -->
@@ -386,6 +577,145 @@
                     </div>
                 </x-card>
             </div>
+
+            <!-- TABEL RANKING KECAMATAN (PBI-35) -->
+            <x-card class="p-5 sm:p-6 space-y-4" dusk="ranking-kecamatan-section">
+                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-slate-100 pb-4">
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h2 class="text-base font-bold text-slate-900">Tabel Ranking Kecamatan</h2>
+                            <span
+                                id="rankingTotalKecamatan"
+                                dusk="ranking-total-kecamatan"
+                                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200"
+                            >
+                                Cakupan: {{ $rankingData['total_kecamatan'] ?? 0 }} Kecamatan
+                            </span>
+                            <span
+                                id="rankingTotalAduan"
+                                dusk="ranking-total-aduan"
+                                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200"
+                            >
+                                Total Aduan: {{ $rankingData['total_laporan'] ?? 0 }} Laporan
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-400 mt-1">
+                            Peringkat kecamatan Kota Bandung berdasarkan jumlah laporan kerusakan infrastruktur dari tertinggi hingga terendah.
+                        </p>
+                    </div>
+
+                    <!-- Filter Periode Tanggal Ranking (PBI-35) -->
+                    <form
+                        id="rankingFilterForm"
+                        method="GET"
+                        action="{{ url()->current() }}"
+                        dusk="form-filter-ranking"
+                        class="flex flex-wrap items-end gap-2.5"
+                    >
+                        <div>
+                            <label for="ranking_tanggal_mulai" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                                Tanggal Awal
+                            </label>
+                            <input
+                                type="date"
+                                name="ranking_tanggal_mulai"
+                                id="ranking_tanggal_mulai"
+                                dusk="ranking-tanggal-mulai"
+                                value="{{ $rankingTanggalMulai ?? '' }}"
+                                class="text-xs rounded-lg border-slate-300 focus:ring-2 focus:ring-[#0E7C86] py-2 px-2.5 bg-white text-slate-700"
+                            >
+                        </div>
+
+                        <div>
+                            <label for="ranking_tanggal_akhir" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                                Tanggal Akhir
+                            </label>
+                            <input
+                                type="date"
+                                name="ranking_tanggal_akhir"
+                                id="ranking_tanggal_akhir"
+                                dusk="ranking-tanggal-akhir"
+                                value="{{ $rankingTanggalAkhir ?? '' }}"
+                                class="text-xs rounded-lg border-slate-300 focus:ring-2 focus:ring-[#0E7C86] py-2 px-2.5 bg-white text-slate-700"
+                            >
+                        </div>
+
+                        <div class="flex items-center gap-1.5">
+                            <button
+                                type="submit"
+                                id="btnTerapkanRanking"
+                                dusk="btn-terapkan-ranking"
+                                class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#1F3A5F] text-white text-xs font-bold rounded-lg hover:bg-[#162a45] transition"
+                            >
+                                Terapkan
+                            </button>
+                            <button
+                                type="button"
+                                id="btnResetRanking"
+                                dusk="btn-reset-ranking"
+                                class="inline-flex items-center px-3 py-2 bg-slate-100 text-slate-600 text-xs font-semibold rounded-lg hover:bg-slate-200 transition"
+                            >
+                                Reset
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Notifikasi Sistem Ranking (Error DB / Validasi Tanggal / Info Status) -->
+                <div
+                    id="rankingNotifikasi"
+                    dusk="ranking-notifikasi"
+                    class="{{ !empty($rankingDbError) || !empty($rankingError) ? '' : 'hidden' }} rounded-xl border px-4 py-3 text-xs font-semibold {{ !empty($rankingDbError) || !empty($rankingError) ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-emerald-50 border-emerald-200 text-emerald-700' }}"
+                >
+                    @if(!empty($rankingDbError))
+                        {{ $rankingDbError }}
+                    @elseif(!empty($rankingError))
+                        {{ $rankingError }}
+                    @endif
+                </div>
+
+                <!-- Pesan Kondisi Kosong Ranking (Empty State) -->
+                <div
+                    id="rankingEmptyState"
+                    dusk="ranking-empty-state"
+                    class="{{ empty($rankingDbError) && empty($rankingError) && ($rankingData['is_empty'] ?? false) ? '' : 'hidden' }} rounded-xl border border-amber-200 bg-amber-50 px-4 py-5 text-center space-y-1"
+                >
+                    <p class="text-sm font-bold text-amber-800">Belum terdapat data laporan untuk menghasilkan ranking kecamatan pada periode yang dipilih.</p>
+                    <p class="text-xs text-amber-700">Silakan pilih rentang tanggal lain atau tekan Reset untuk melihat ranking dari seluruh data laporan.</p>
+                </div>
+
+                <!-- Tabel Ranking Kecamatan -->
+                <div
+                    id="rankingTableWrapper"
+                    class="overflow-x-auto {{ !empty($rankingDbError) || !empty($rankingError) || ($rankingData['is_empty'] ?? false) ? 'hidden' : '' }}"
+                >
+                    <table id="tabelRankingKecamatan" dusk="tabel-ranking-kecamatan" class="w-full text-left text-xs">
+                        <thead class="bg-slate-50 text-slate-500 border-b border-slate-200">
+                            <tr>
+                                <th class="py-3 px-4 font-bold w-24 text-center">Ranking</th>
+                                <th class="py-3 px-4 font-bold">Nama Kecamatan</th>
+                                <th class="py-3 px-4 font-bold text-center w-36">Jumlah Aduan</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rankingTableBody" dusk="ranking-table-body" class="divide-y divide-slate-100 text-slate-700">
+                            @foreach(($rankingData['items'] ?? []) as $item)
+                                <tr
+                                    class="hover:bg-slate-50/80 transition"
+                                    data-ranking="{{ $item['ranking'] }}"
+                                    data-kecamatan="{{ $item['nama_kecamatan'] }}"
+                                    data-jumlah="{{ $item['jumlah_aduan'] }}"
+                                >
+                                    <td class="py-2.5 px-4 text-center font-extrabold text-[#1F3A5F]">{{ $item['ranking'] }}</td>
+                                    <td class="py-2.5 px-4 font-bold text-slate-900">{{ $item['nama_kecamatan'] }}</td>
+                                    <td class="py-2.5 px-4 text-center font-extrabold {{ $item['jumlah_aduan'] > 0 ? 'text-[#0E7C86]' : 'text-slate-400' }}">
+                                        {{ $item['jumlah_aduan'] }}
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </x-card>
 
             <!-- TABEL ANALITIK PERFORMA WILAYAH KECAMATAN -->
             <x-card class="p-5 sm:p-6 space-y-4">
@@ -743,6 +1073,357 @@
                             if (tglMulaiInput) tglMulaiInput.value = '';
                             if (tglAkhirInput) tglAkhirInput.value = '';
                             fetchAndUpdateTrend();
+                        });
+                    }
+
+                    // Handler AJAX Pembaruan Tabel Ranking Kecamatan Tanpa Reload Halaman (PBI-35)
+                    const rankingForm = document.getElementById('rankingFilterForm');
+                    const rankingMulaiInput = document.getElementById('ranking_tanggal_mulai');
+                    const rankingAkhirInput = document.getElementById('ranking_tanggal_akhir');
+                    const btnResetRanking = document.getElementById('btnResetRanking');
+                    const rankingTotalKecamatan = document.getElementById('rankingTotalKecamatan');
+                    const rankingTotalAduan = document.getElementById('rankingTotalAduan');
+                    const rankingNotifBox = document.getElementById('rankingNotifikasi');
+                    const rankingEmptyBox = document.getElementById('rankingEmptyState');
+                    const rankingTableWrapper = document.getElementById('rankingTableWrapper');
+                    const rankingTableBody = document.getElementById('rankingTableBody');
+
+                    function showRankingNotification(message, type) {
+                        if (!rankingNotifBox) return;
+                        rankingNotifBox.textContent = message;
+                        rankingNotifBox.classList.remove('hidden', 'bg-rose-50', 'border-rose-200', 'text-rose-700', 'bg-emerald-50', 'border-emerald-200', 'text-emerald-700');
+                        if (type === 'error') {
+                            rankingNotifBox.classList.add('bg-rose-50', 'border-rose-200', 'text-rose-700');
+                        } else {
+                            rankingNotifBox.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-700');
+                        }
+                    }
+
+                    function hideRankingNotification() {
+                        if (!rankingNotifBox) return;
+                        rankingNotifBox.classList.add('hidden');
+                        rankingNotifBox.textContent = '';
+                    }
+
+                    function renderRankingRows(items) {
+                        if (!rankingTableBody) return;
+                        rankingTableBody.innerHTML = '';
+                        items.forEach(function (item) {
+                            const tr = document.createElement('tr');
+                            tr.className = 'hover:bg-slate-50/80 transition';
+                            tr.dataset.ranking = String(item.ranking);
+                            tr.dataset.kecamatan = item.nama_kecamatan;
+                            tr.dataset.jumlah = String(item.jumlah_aduan);
+
+                            const tdRank = document.createElement('td');
+                            tdRank.className = 'py-2.5 px-4 text-center font-extrabold text-[#1F3A5F]';
+                            tdRank.textContent = String(item.ranking);
+
+                            const tdNama = document.createElement('td');
+                            tdNama.className = 'py-2.5 px-4 font-bold text-slate-900';
+                            tdNama.textContent = item.nama_kecamatan;
+
+                            const tdJumlah = document.createElement('td');
+                            tdJumlah.className = `py-2.5 px-4 text-center font-extrabold ${item.jumlah_aduan > 0 ? 'text-[#0E7C86]' : 'text-slate-400'}`;
+                            tdJumlah.textContent = String(item.jumlah_aduan);
+
+                            tr.appendChild(tdRank);
+                            tr.appendChild(tdNama);
+                            tr.appendChild(tdJumlah);
+                            rankingTableBody.appendChild(tr);
+                        });
+                    }
+
+                    async function fetchAndUpdateRanking() {
+                        const params = new URLSearchParams();
+                        if (rankingMulaiInput && rankingMulaiInput.value) {
+                            params.set('tanggal_mulai', rankingMulaiInput.value);
+                        }
+                        if (rankingAkhirInput && rankingAkhirInput.value) {
+                            params.set('tanggal_akhir', rankingAkhirInput.value);
+                        }
+
+                        const currentParams = new URLSearchParams(window.location.search);
+                        if (currentParams.get('simulate_ranking_db_error')) {
+                            params.set('simulate_ranking_db_error', currentParams.get('simulate_ranking_db_error'));
+                        } else if (currentParams.get('simulate_db_error')) {
+                            params.set('simulate_db_error', currentParams.get('simulate_db_error'));
+                        }
+
+                        const endpoint = `{{ route('dashboard.ranking-kecamatan') }}?${params.toString()}`;
+
+                        try {
+                            const response = await fetch(endpoint, {
+                                headers: {
+                                    'Accept': 'application/json',
+                                    'X-Requested-With': 'XMLHttpRequest',
+                                }
+                            });
+
+                            const payload = await response.json();
+
+                            if (!response.ok || !payload.success) {
+                                showRankingNotification(payload.message || 'Gagal memuat data ranking kecamatan.', 'error');
+                                if (rankingEmptyBox) rankingEmptyBox.classList.add('hidden');
+                                if (rankingTableWrapper) rankingTableWrapper.classList.add('hidden');
+                                return;
+                            }
+
+                            const data = payload.data;
+                            if (rankingTotalKecamatan) rankingTotalKecamatan.textContent = `Cakupan: ${data.total_kecamatan} Kecamatan`;
+                            if (rankingTotalAduan) rankingTotalAduan.textContent = `Total Aduan: ${data.total_laporan} Laporan`;
+
+                            if (data.is_empty) {
+                                hideRankingNotification();
+                                if (rankingEmptyBox) rankingEmptyBox.classList.remove('hidden');
+                                if (rankingTableWrapper) rankingTableWrapper.classList.add('hidden');
+                                renderRankingRows([]);
+                            } else {
+                                if (rankingEmptyBox) rankingEmptyBox.classList.add('hidden');
+                                if (rankingTableWrapper) rankingTableWrapper.classList.remove('hidden');
+                                renderRankingRows(data.items || []);
+                                showRankingNotification(payload.message || 'Tabel ranking kecamatan berhasil dimuat.', 'success');
+                            }
+
+                            const nextUrl = new URL(window.location.href);
+                            if (data.tanggal_mulai) {
+                                nextUrl.searchParams.set('ranking_tanggal_mulai', data.tanggal_mulai);
+                            } else {
+                                nextUrl.searchParams.delete('ranking_tanggal_mulai');
+                            }
+                            if (data.tanggal_akhir) {
+                                nextUrl.searchParams.set('ranking_tanggal_akhir', data.tanggal_akhir);
+                            } else {
+                                nextUrl.searchParams.delete('ranking_tanggal_akhir');
+                            }
+                            window.history.replaceState({}, '', nextUrl.toString());
+                        } catch (err) {
+                            showRankingNotification('Data ranking kecamatan gagal dimuat karena gangguan koneksi database. Silakan coba kembali.', 'error');
+                        }
+                    }
+
+                    if (rankingForm) {
+                        rankingForm.addEventListener('submit', function (e) {
+                            e.preventDefault();
+                            fetchAndUpdateRanking();
+                        });
+                    }
+
+                    if (btnResetRanking) {
+                        btnResetRanking.addEventListener('click', function () {
+                            if (rankingMulaiInput) rankingMulaiInput.value = '';
+                            if (rankingAkhirInput) rankingAkhirInput.value = '';
+                            fetchAndUpdateRanking();
+                        });
+                    }
+
+                    // Chart & Handler AJAX Indikator KPI Dinas (PBI-36)
+                    let kpiData = @js($kpiData);
+                    const ctxKpiDistribusi = document.getElementById('kpiDistribusiKecamatanChart');
+                    let kpiDistribusiChart = null;
+
+                    if (ctxKpiDistribusi && typeof Chart !== 'undefined') {
+                        kpiDistribusiChart = new Chart(ctxKpiDistribusi, {
+                            type: 'bar',
+                            data: {
+                                labels: (kpiData.distribusi_kecamatan && kpiData.distribusi_kecamatan.labels) ? kpiData.distribusi_kecamatan.labels : [],
+                                datasets: [{
+                                    label: 'Jumlah Aduan',
+                                    data: (kpiData.distribusi_kecamatan && kpiData.distribusi_kecamatan.data) ? kpiData.distribusi_kecamatan.data : [],
+                                    backgroundColor: '#0E7C86',
+                                    borderRadius: 4,
+                                }]
+                            },
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                plugins: {
+                                    legend: { display: false },
+                                    tooltip: {
+                                        enabled: true,
+                                        callbacks: {
+                                            label: function (context) {
+                                                return `${context.label}: ${context.parsed.y} laporan`;
+                                            }
+                                        }
+                                    }
+                                },
+                                scales: {
+                                    x: {
+                                        ticks: { autoSkip: false, maxRotation: 60, minRotation: 30, font: { size: 10 } }
+                                    },
+                                    y: {
+                                        beginAtZero: true,
+                                        ticks: { precision: 0 },
+                                        title: { display: true, text: 'Jumlah Aduan', font: { size: 11, weight: 'bold' } }
+                                    }
+                                }
+                            }
+                        });
+                    }
+
+                    const kpiForm = document.getElementById('kpiFilterForm');
+                    const kpiMulaiInput = document.getElementById('kpi_tanggal_mulai');
+                    const kpiAkhirInput = document.getElementById('kpi_tanggal_akhir');
+                    const btnResetKpi = document.getElementById('btnResetKpi');
+                    const kpiCakupanWilayah = document.getElementById('kpiCakupanWilayah');
+                    const kpiNotifBox = document.getElementById('kpiNotifikasi');
+                    const kpiEmptyBox = document.getElementById('kpiEmptyState');
+                    const kpiContentWrapper = document.getElementById('kpiContentWrapper');
+                    const kpiJumlahMasukEl = document.getElementById('kpiJumlahMasuk');
+                    const kpiJumlahSelesaiEl = document.getElementById('kpiJumlahSelesai');
+                    const kpiPersentaseEl = document.getElementById('kpiPersentasePenyelesaian');
+                    const kpiPersentaseSubEl = document.getElementById('kpiPersentaseSubtext');
+                    const kpiPemenuhanSlaEl = document.getElementById('kpiPemenuhanSla');
+                    const kpiStatMenungguEl = document.getElementById('kpiStatMenunggu');
+                    const kpiStatDiprosesEl = document.getElementById('kpiStatDiproses');
+                    const kpiStatSelesaiEl = document.getElementById('kpiStatSelesai');
+                    const kpiStatDitolakEl = document.getElementById('kpiStatDitolak');
+                    const kpiDistribusiRincianEl = document.getElementById('kpiDistribusiRincian');
+
+                    function showKpiNotification(message, type) {
+                        if (!kpiNotifBox) return;
+                        kpiNotifBox.textContent = message;
+                        kpiNotifBox.classList.remove('hidden', 'bg-rose-50', 'border-rose-200', 'text-rose-700', 'bg-emerald-50', 'border-emerald-200', 'text-emerald-700');
+                        if (type === 'error') {
+                            kpiNotifBox.classList.add('bg-rose-50', 'border-rose-200', 'text-rose-700');
+                        } else {
+                            kpiNotifBox.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-700');
+                        }
+                    }
+
+                    function hideKpiNotification() {
+                        if (!kpiNotifBox) return;
+                        kpiNotifBox.classList.add('hidden');
+                        kpiNotifBox.textContent = '';
+                    }
+
+                    function renderKpiDistribusiRincian(items) {
+                        if (!kpiDistribusiRincianEl) return;
+                        kpiDistribusiRincianEl.innerHTML = '';
+                        items.forEach(function (item) {
+                            const span = document.createElement('span');
+                            span.className = `inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] ${item.jumlah_aduan > 0 ? 'bg-teal-50/70 border-teal-200 text-slate-800 font-semibold' : 'bg-slate-50 border-slate-200 text-slate-400'}`;
+                            span.dataset.kecamatan = item.nama_kecamatan;
+                            span.dataset.jumlah = String(item.jumlah_aduan);
+
+                            const nameEl = document.createElement('span');
+                            nameEl.textContent = `${item.nama_kecamatan}:`;
+                            const countEl = document.createElement('strong');
+                            countEl.textContent = String(item.jumlah_aduan);
+
+                            span.appendChild(nameEl);
+                            span.appendChild(countEl);
+                            kpiDistribusiRincianEl.appendChild(span);
+                        });
+                    }
+
+                    async function fetchAndUpdateKpi() {
+                        const params = new URLSearchParams();
+                        if (kpiMulaiInput && kpiMulaiInput.value) {
+                            params.set('tanggal_mulai', kpiMulaiInput.value);
+                        }
+                        if (kpiAkhirInput && kpiAkhirInput.value) {
+                            params.set('tanggal_akhir', kpiAkhirInput.value);
+                        }
+
+                        const currentParams = new URLSearchParams(window.location.search);
+                        if (currentParams.get('simulate_kpi_db_error')) {
+                            params.set('simulate_kpi_db_error', currentParams.get('simulate_kpi_db_error'));
+                        } else if (currentParams.get('simulate_db_error')) {
+                            params.set('simulate_db_error', currentParams.get('simulate_db_error'));
+                        }
+
+                        const endpoint = `{{ route('dashboard.kpi-dinas') }}?${params.toString()}`;
+
+                        try {
+                            const response = await fetch(endpoint, {
+                                headers: {
+                                    'Accept': 'application/json',
+                                    'X-Requested-With': 'XMLHttpRequest',
+                                }
+                            });
+
+                            const payload = await response.json();
+
+                            if (!response.ok || !payload.success) {
+                                showKpiNotification(payload.message || 'Gagal memuat data KPI dinas.', 'error');
+                                if (kpiEmptyBox) kpiEmptyBox.classList.add('hidden');
+                                if (kpiContentWrapper) kpiContentWrapper.classList.add('hidden');
+                                return;
+                            }
+
+                            const data = payload.data;
+                            kpiData = data;
+                            const dist = data.distribusi_kecamatan || { total_kecamatan: 0, total_distribusi: 0, labels: [], data: [], items: [] };
+
+                            if (kpiCakupanWilayah) kpiCakupanWilayah.textContent = `Cakupan: ${dist.total_kecamatan} Kecamatan`;
+
+                            if (data.is_empty) {
+                                hideKpiNotification();
+                                if (kpiEmptyBox) kpiEmptyBox.classList.remove('hidden');
+                                if (kpiContentWrapper) kpiContentWrapper.classList.add('hidden');
+                                renderKpiDistribusiRincian([]);
+                                if (kpiDistribusiChart) {
+                                    kpiDistribusiChart.data.labels = [];
+                                    kpiDistribusiChart.data.datasets[0].data = [];
+                                    kpiDistribusiChart.update();
+                                }
+                            } else {
+                                if (kpiEmptyBox) kpiEmptyBox.classList.add('hidden');
+                                if (kpiContentWrapper) kpiContentWrapper.classList.remove('hidden');
+
+                                if (kpiJumlahMasukEl) kpiJumlahMasukEl.textContent = String(data.jumlah_masuk);
+                                if (kpiJumlahSelesaiEl) kpiJumlahSelesaiEl.textContent = String(data.jumlah_selesai);
+                                if (kpiPersentaseEl) kpiPersentaseEl.textContent = data.persentase_penyelesaian_label;
+                                if (kpiPersentaseSubEl) kpiPersentaseSubEl.textContent = `${data.jumlah_selesai} selesai dari ${data.jumlah_masuk} total laporan`;
+                                if (kpiPemenuhanSlaEl) kpiPemenuhanSlaEl.textContent = data.sla_pesan || 'Ketentuan SLA belum ditetapkan.';
+                                if (kpiStatMenungguEl) kpiStatMenungguEl.textContent = String(data.jumlah_menunggu);
+                                if (kpiStatDiprosesEl) kpiStatDiprosesEl.textContent = String(data.jumlah_diproses);
+                                if (kpiStatSelesaiEl) kpiStatSelesaiEl.textContent = String(data.jumlah_selesai);
+                                if (kpiStatDitolakEl) kpiStatDitolakEl.textContent = String(data.jumlah_ditolak);
+                                if (ctxKpiDistribusi) ctxKpiDistribusi.dataset.total = String(dist.total_distribusi);
+
+                                renderKpiDistribusiRincian(dist.items || []);
+
+                                if (kpiDistribusiChart) {
+                                    kpiDistribusiChart.data.labels = dist.labels || [];
+                                    kpiDistribusiChart.data.datasets[0].data = dist.data || [];
+                                    kpiDistribusiChart.update();
+                                }
+
+                                showKpiNotification(payload.message || 'Data KPI dinas berhasil dimuat.', 'success');
+                            }
+
+                            const nextUrl = new URL(window.location.href);
+                            if (data.tanggal_mulai) {
+                                nextUrl.searchParams.set('kpi_tanggal_mulai', data.tanggal_mulai);
+                            } else {
+                                nextUrl.searchParams.delete('kpi_tanggal_mulai');
+                            }
+                            if (data.tanggal_akhir) {
+                                nextUrl.searchParams.set('kpi_tanggal_akhir', data.tanggal_akhir);
+                            } else {
+                                nextUrl.searchParams.delete('kpi_tanggal_akhir');
+                            }
+                            window.history.replaceState({}, '', nextUrl.toString());
+                        } catch (err) {
+                            showKpiNotification('Data KPI dinas gagal dimuat karena gangguan koneksi database. Silakan coba kembali.', 'error');
+                        }
+                    }
+
+                    if (kpiForm) {
+                        kpiForm.addEventListener('submit', function (e) {
+                            e.preventDefault();
+                            fetchAndUpdateKpi();
+                        });
+                    }
+
+                    if (btnResetKpi) {
+                        btnResetKpi.addEventListener('click', function () {
+                            if (kpiMulaiInput) kpiMulaiInput.value = '';
+                            if (kpiAkhirInput) kpiAkhirInput.value = '';
+                            fetchAndUpdateKpi();
                         });
                     }
 
