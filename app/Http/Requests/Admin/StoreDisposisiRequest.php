@@ -2,17 +2,12 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Http\Requests\AdminRequest;
 use App\Models\LaporanKerusakan;
 use App\Models\User;
-use Illuminate\Foundation\Http\FormRequest;
 
-class StoreDisposisiRequest extends FormRequest
+class StoreDisposisiRequest extends AdminRequest
 {
-    public function authorize(): bool
-    {
-        return auth()->check() && auth()->user()->isAdmin();
-    }
-
     public function rules(): array
     {
         return [
