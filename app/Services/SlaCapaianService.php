@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\KategoriInfrastruktur;
 use App\Models\SlaStandar;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -283,6 +284,100 @@ class SlaCapaianService
             ],
             'kategori_detail' => $kategoriDetail,
         ];
+    }
+
+    /**
+     * PBI-32: Ambil daftar laporan terlambat (status Diproses yang melewati target_selesai_jam)
+     * secara terpaginasi (10 per halaman) dengan pengurutan dinamis (KF-32.1 s/d KF-32.8).
+     */
+    public function getTugasTerlambat(
+        string $sortBy = 'keterlambatan',
+        string $sortDir = 'desc',
+        int $perPage = 10
+    ): LengthAwarePaginator {
+        $now = now();
+        $nowSql = $now->toDateTimeString();
+        $defaultTargetJam = SlaStandar::DEFAULT_TARGET_SELESAI_JAM;
+        $targetJamExpr = "COALESCE(ss.target_selesai_jam, {$defaultTargetJam})";
+
+        $driver = DB::getDriverName();
+        if ($driver === 'pgsql') {
+            $targetSelesaiExpr = "(l.created_at + ({$targetJamExpr} || ' hours')::interval)";
+            $keterlambatanDetikExpr = "EXTRACT(EPOCH FROM (?::timestamp - {$targetSelesaiExpr}))";
+        } elseif ($driver === 'sqlite') {
+            $targetSelesaiExpr = "datetime(l.created_at, '+' || {$targetJamExpr} || ' hours')";
+            $keterlambatanDetikExpr = "(strftime('%s', ?) - strftime('%s', {$targetSelesaiExpr}))";
+        } else {
+            $targetSelesaiExpr = "DATE_ADD(l.created_at, INTERVAL {$targetJamExpr} HOUR)";
+            $keterlambatanDetikExpr = "TIMESTAMPDIFF(SECOND, {$targetSelesaiExpr}, ?)";
+        }
+
+        $direction = strtolower($sortDir) === 'asc' ? 'asc' : 'desc';
+
+        $query = DB::table('laporan_kerusakan as l')
+            ->join('kategori_infrastruktur as k', 'l.kategori_id', '=', 'k.id')
+            ->join('kelurahan as kel', 'l.kelurahan_id', '=', 'kel.id')
+            ->join('kecamatan as kec', 'kel.kecamatan_id', '=', 'kec.id')
+            ->leftJoin('sla_standar as ss', 'k.id', '=', 'ss.kategori_id')
+            ->leftJoin('disposisi_penugasan as dp', 'l.id', '=', 'dp.laporan_id')
+            ->leftJoin('users as p', 'dp.petugas_id', '=', 'p.id')
+            ->select([
+                'l.id',
+                'l.nomor_tiket',
+                'l.judul',
+                'l.status',
+                'l.created_at',
+                'k.nama_kategori',
+                'kel.nama_kelurahan',
+                'kec.nama_kecamatan',
+                'p.name as nama_petugas',
+                DB::raw("{$targetJamExpr} as target_selesai_jam"),
+                DB::raw("{$targetSelesaiExpr} as target_selesai_at"),
+                DB::raw("{$keterlambatanDetikExpr} as keterlambatan_detik"),
+            ])
+            ->addBinding($nowSql, 'select')
+            ->where('l.status', 'diproses')
+            ->whereRaw("{$targetSelesaiExpr} < ?", [$nowSql]);
+
+        if ($sortBy === 'tanggal_laporan') {
+            $query->orderBy('l.created_at', $direction)
+                ->orderByDesc('keterlambatan_detik');
+        } elseif ($sortBy === 'kategori') {
+            $query->orderBy('k.nama_kategori', $direction)
+                ->orderByDesc('keterlambatan_detik');
+        } else {
+            // Default: keterlambatan terlama di atas (KF-32.3)
+            $query->orderBy('keterlambatan_detik', $direction)
+                ->orderBy('l.created_at', 'asc');
+        }
+
+        $paginator = $query->paginate($perPage)->withQueryString();
+
+        $paginator->setCollection(
+            $paginator->getCollection()->map(function (object $row): object {
+                $detik = max(0, (int) round((float) $row->keterlambatan_detik));
+                $row->keterlambatan_detik = $detik;
+                $row->lama_keterlambatan = $this->formatKeterlambatan($detik);
+                $row->created_at_carbon = Carbon::parse($row->created_at);
+                $row->target_selesai_carbon = Carbon::parse($row->target_selesai_at);
+
+                return $row;
+            })
+        );
+
+        return $paginator;
+    }
+
+    /**
+     * Format durasi keterlambatan dalam hari dan jam (KF-32.2).
+     */
+    public function formatKeterlambatan(int $detik): string
+    {
+        $totalJam = intdiv(max(0, $detik), 3600);
+        $hari = intdiv($totalJam, 24);
+        $jam = $totalJam % 24;
+
+        return "{$hari} hari {$jam} jam";
     }
 
     /**

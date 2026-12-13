@@ -34,10 +34,22 @@ class SlaController extends Controller
             periodeMeta: $periode,
         );
 
+        $sortBy = $validated['sort'] ?? 'keterlambatan';
+        $sortDir = $validated['dir'] ?? ($sortBy === 'kategori' ? 'asc' : 'desc');
+
+        $tugasTerlambat = $this->slaCapaianService->getTugasTerlambat(
+            sortBy: $sortBy,
+            sortDir: $sortDir,
+            perPage: 10,
+        );
+
         return view('pimpinan.sla.index', [
             'slaData' => $slaData,
             'periode' => $periode,
             'slaDataEndpoint' => route('sla.data'),
+            'tugasTerlambat' => $tugasTerlambat,
+            'sortBy' => $sortBy,
+            'sortDir' => $sortDir,
         ]);
     }
 

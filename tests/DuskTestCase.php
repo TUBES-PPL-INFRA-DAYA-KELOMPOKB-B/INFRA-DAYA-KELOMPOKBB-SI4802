@@ -49,27 +49,6 @@ abstract class DuskTestCase extends BaseTestCase
 
         Browser::$supportsRemoteLogs = [];
 
-            static::startChromeDriver(['--port=9515']);
-
-            // Tunggu ChromeDriver siap menerima koneksi di Windows
-            for ($i = 0; $i < 20; $i++) {
-                usleep(250000);
-                $connection = @fsockopen('127.0.0.1', 9515);
-                if (is_resource($connection)) {
-                    fclose($connection);
-                    break;
-                }
-            }
-        }
-    }
-
-    /**
-     * Setup the test environment.
-     */
-    protected function setUp(): void
-    {
-        parent::setUp();
-
         // Slow-motion interaksi otomatis (menambahkan jeda setiap kali ada aksi)
         \Laravel\Dusk\Browser::macro('slowMo', function (int $ms = 1000) {
             /** @var \Laravel\Dusk\Browser $this */

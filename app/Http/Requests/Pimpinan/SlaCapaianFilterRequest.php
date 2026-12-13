@@ -24,6 +24,9 @@ class SlaCapaianFilterRequest extends FormRequest
             'periode' => ['nullable', 'string', 'in:7_hari,30_hari,bulan_ini,kustom'],
             'tanggal_mulai' => ['nullable', 'date', 'required_if:periode,kustom'],
             'tanggal_akhir' => ['nullable', 'date', 'required_if:periode,kustom', 'after_or_equal:tanggal_mulai'],
+            'sort' => ['nullable', 'string', 'in:keterlambatan,tanggal_laporan,kategori'],
+            'dir' => ['nullable', 'string', 'in:asc,desc'],
+            'page' => ['nullable', 'integer', 'min:1'],
         ];
     }
 

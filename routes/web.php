@@ -14,6 +14,7 @@ use App\Http\Controllers\Admin\VerifikasiController;
 use App\Http\Controllers\Api\WilayahController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Pimpinan\SlaController as PimpinanSlaController;
+use App\Http\Controllers\Pimpinan\SlaStandarController as PimpinanSlaStandarController;
 use App\Http\Controllers\KomentarController;
 use App\Http\Controllers\NotifikasiController;
 use App\Http\Controllers\Petugas\TugasController;
@@ -254,11 +255,16 @@ Route::middleware('auth')->group(function () {
                 ->name('tugas.complete');
         });
 
-    // PBI-31: Dashboard SLA (Admin DSDABM & Pimpinan sesuai PRD Bagian 5 & 9.1)
+    // PBI-31, PBI-32, PBI-33: Dashboard SLA (Admin DSDABM & Pimpinan sesuai PRD Bagian 5 & 9.1)
     Route::middleware('role:admin,pimpinan')->group(function () {
         Route::get('/sla', [PimpinanSlaController::class, 'index'])->name('sla.index');
         Route::get('/sla/data', [PimpinanSlaController::class, 'data'])->name('sla.data');
-        Route::get('/pimpinan/sla', [PimpinanSlaController::class, 'index'])->name('pimpinan.sla.index');
+        Route::get('/sla/standar', [PimpinanSlaStandarController::class, 'index'])->name('sla.standar.index');
+    });
+
+    // PBI-33: Simpan perubahan standar target waktu SLA (khusus Admin DSDABM)
+    Route::middleware('role:admin')->group(function () {
+        Route::put('/sla/standar', [PimpinanSlaStandarController::class, 'update'])->name('sla.standar.update');
     });
 
     // Route Pimpinan Eksekutif
@@ -270,7 +276,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/dashboard', [DashboardController::class, 'index'])
                 ->name('dashboard');
 
-            Route::get('/sla', [DashboardController::class, 'index'])
+            Route::get('/sla', [PimpinanSlaController::class, 'index'])
                 ->name('sla.index');
 
             Route::get('/peta', [PetaPublikController::class, 'index'])
