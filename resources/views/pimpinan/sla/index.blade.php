@@ -117,8 +117,8 @@
             </form>
         </div>
 
-        <!-- 4 KARTU RINGKASAN CAPAIAN SLA (KF-31.1) -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- 5 KARTU RINGKASAN CAPAIAN SLA & TUGAS TERLAMBAT (KF-31.1 & KF-32.8) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             <!-- Kartu 1: Total Laporan Terukur -->
             <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-2" dusk="card-total-terukur">
                 <span class="text-xs font-bold tracking-wider text-slate-500">Total Laporan Terukur</span>
@@ -156,6 +156,15 @@
                     SLA Respons: <strong class="text-slate-700" dusk="sla-capaian-respon">{{ $ringkasan['capaian_respon_label'] }}</strong>
                 </p>
             </div>
+
+            <!-- Kartu 5: Jumlah Laporan Terlambat Aktif (KF-32.8) -->
+            <div class="rounded-2xl border border-rose-200 bg-rose-50/40 p-5 shadow-sm space-y-2" dusk="card-laporan-terlambat">
+                <span class="text-xs font-bold tracking-wider text-rose-700">Laporan Terlambat</span>
+                <p class="text-3xl font-black text-rose-600" dusk="sla-jumlah-terlambat">{{ $tugasTerlambat->total() }}</p>
+                <p class="text-[11px] text-rose-700/80">
+                    Status Diproses melewati target penyelesaian
+                </p>
+            </div>
         </div>
 
         <!-- VISUALISASI GRAFIK CAPAIAN SLA (KF-31.2, KF-31.3, KF-31.6) -->
@@ -171,9 +180,9 @@
                 </p>
             </x-card>
         @else
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6" dusk="sla-charts-section">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start" dusk="sla-charts-section">
                 <!-- Grafik 1: Grafik Batang Capaian SLA (%) per Kategori (KF-31.2) -->
-                <x-card class="lg:col-span-8 p-5 sm:p-6 space-y-4">
+                <x-card class="lg:col-span-7 min-w-0 p-5 sm:p-6 space-y-4">
                     <div class="border-b border-slate-100 pb-3">
                         <h3 class="text-sm sm:text-base font-bold text-slate-900">
                             Capaian SLA per Kategori (%)
@@ -194,7 +203,7 @@
                 </x-card>
 
                 <!-- Grafik 2: Grafik Donat Proporsi Memenuhi vs Melewati SLA Penyelesaian (KF-31.3) -->
-                <x-card class="lg:col-span-4 p-5 sm:p-6 space-y-4">
+                <x-card class="lg:col-span-5 min-w-0 p-5 sm:p-6 space-y-4">
                     <div class="border-b border-slate-100 pb-3">
                         <h3 class="text-sm sm:text-base font-bold text-slate-900">
                             Proporsi SLA Penyelesaian
@@ -225,6 +234,154 @@
                 </x-card>
             </div>
         @endif
+
+        <!-- TABEL TUGAS TERLAMBAT (PBI-32: KF-32.1 s/d KF-32.7) -->
+        @php
+            $sortUrl = function (string $column) use ($sortBy, $sortDir): string {
+                $nextDir = ($sortBy === $column && $sortDir === 'desc') ? 'asc' : 'desc';
+                if ($sortBy !== $column && $column === 'kategori') {
+                    $nextDir = 'asc';
+                }
+
+                return request()->fullUrlWithQuery(['sort' => $column, 'dir' => $nextDir, 'page' => 1]);
+            };
+            $sortIndicator = fn (string $column): string => $sortBy === $column ? ($sortDir === 'asc' ? '▲' : '▼') : '↕';
+        @endphp
+
+        <x-card class="p-5 sm:p-6 space-y-4" dusk="section-tugas-terlambat">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-3">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h3 class="text-sm sm:text-base font-bold text-slate-900">Tabel Tugas Terlambat</h3>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700">
+                            {{ $tugasTerlambat->total() }} terlambat
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-0.5">
+                        Daftar laporan berstatus Diproses yang telah melewati target waktu penyelesaian kategorinya (10 data per halaman).
+                    </p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span class="text-slate-400 font-semibold mr-1">Urutkan:</span>
+                    <a
+                        href="{{ $sortUrl('keterlambatan') }}"
+                        dusk="sort-keterlambatan"
+                        class="px-2.5 py-1.5 rounded-lg font-semibold transition-colors {{ $sortBy === 'keterlambatan' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200' }}"
+                    >
+                        Keterlambatan {{ $sortIndicator('keterlambatan') }}
+                    </a>
+                    <a
+                        href="{{ $sortUrl('tanggal_laporan') }}"
+                        dusk="sort-tanggal"
+                        class="px-2.5 py-1.5 rounded-lg font-semibold transition-colors {{ $sortBy === 'tanggal_laporan' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200' }}"
+                    >
+                        Tanggal Laporan {{ $sortIndicator('tanggal_laporan') }}
+                    </a>
+                    <a
+                        href="{{ $sortUrl('kategori') }}"
+                        dusk="sort-kategori"
+                        class="px-2.5 py-1.5 rounded-lg font-semibold transition-colors {{ $sortBy === 'kategori' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200' }}"
+                    >
+                        Kategori {{ $sortIndicator('kategori') }}
+                    </a>
+                </div>
+            </div>
+
+            @if ($tugasTerlambat->isEmpty())
+                <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center" dusk="tugas-terlambat-empty">
+                    <p class="text-sm font-bold text-slate-700">Tidak ada laporan terlambat</p>
+                    <p class="text-xs text-slate-500 mt-1">
+                        Seluruh laporan aktif saat ini masih berada dalam batas target waktu penyelesaian SLA.
+                    </p>
+                </div>
+            @else
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs" dusk="table-tugas-terlambat">
+                        <thead class="bg-slate-50 text-slate-500 border-b border-slate-200">
+                            <tr>
+                                <th class="py-3 px-3 font-bold whitespace-nowrap">Nomor Tiket</th>
+                                <th class="py-3 px-3 font-bold">Judul</th>
+                                <th class="py-3 px-3 font-bold">
+                                    <a href="{{ $sortUrl('kategori') }}" class="inline-flex items-center gap-1 hover:text-slate-800">
+                                        <span>Kategori</span>
+                                        <span>{{ $sortIndicator('kategori') }}</span>
+                                    </a>
+                                </th>
+                                <th class="py-3 px-3 font-bold">Kecamatan / Kelurahan</th>
+                                <th class="py-3 px-3 font-bold">Petugas</th>
+                                <th class="py-3 px-3 font-bold whitespace-nowrap">
+                                    <a href="{{ $sortUrl('tanggal_laporan') }}" class="inline-flex items-center gap-1 hover:text-slate-800">
+                                        <span>Tanggal Laporan</span>
+                                        <span>{{ $sortIndicator('tanggal_laporan') }}</span>
+                                    </a>
+                                </th>
+                                <th class="py-3 px-3 font-bold whitespace-nowrap">Target Selesai</th>
+                                <th class="py-3 px-3 font-bold whitespace-nowrap">
+                                    <a href="{{ $sortUrl('keterlambatan') }}" class="inline-flex items-center gap-1 hover:text-slate-800">
+                                        <span>Lama Keterlambatan</span>
+                                        <span>{{ $sortIndicator('keterlambatan') }}</span>
+                                    </a>
+                                </th>
+                                <th class="py-3 px-3 font-bold text-center">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 text-slate-700">
+                            @foreach ($tugasTerlambat as $item)
+                                @php
+                                    $detailUrl = null;
+                                    if (auth()->user()->isAdmin() && \Illuminate\Support\Facades\Route::has('admin.verifikasi.show')) {
+                                        $detailUrl = route('admin.verifikasi.show', $item->id);
+                                    } elseif (\Illuminate\Support\Facades\Route::has('tracking.publik')) {
+                                        $detailUrl = route('tracking.publik', ['nomor_tiket' => $item->nomor_tiket]);
+                                    }
+                                @endphp
+                                <tr class="hover:bg-rose-50/30 transition-colors" dusk="row-tugas-terlambat">
+                                    <td class="py-3 px-3 font-mono font-bold whitespace-nowrap">
+                                        @if ($detailUrl)
+                                            <a href="{{ $detailUrl }}" class="text-blue-700 hover:underline" dusk="tiket-link-{{ $item->id }}">
+                                                {{ $item->nomor_tiket }}
+                                            </a>
+                                        @else
+                                            <span class="text-slate-800">{{ $item->nomor_tiket }}</span>
+                                        @endif
+                                    </td>
+                                    <td class="py-3 px-3 font-semibold text-slate-900 min-w-[180px]">{{ $item->judul }}</td>
+                                    <td class="py-3 px-3 text-slate-700">{{ $item->nama_kategori }}</td>
+                                    <td class="py-3 px-3 text-slate-600 whitespace-nowrap">
+                                        Kec. {{ $item->nama_kecamatan }} / Kel. {{ $item->nama_kelurahan }}
+                                    </td>
+                                    <td class="py-3 px-3 text-slate-700 whitespace-nowrap">
+                                        {{ $item->nama_petugas ?? 'Belum ditugaskan' }}
+                                    </td>
+                                    <td class="py-3 px-3 text-slate-600 whitespace-nowrap">
+                                        {{ $item->created_at_carbon->format('d/m/Y H:i') }}
+                                    </td>
+                                    <td class="py-3 px-3 text-slate-600 whitespace-nowrap">
+                                        <span class="block font-medium">{{ $item->target_selesai_carbon->format('d/m/Y H:i') }}</span>
+                                        <span class="text-[10px] text-slate-400">(&le; {{ $item->target_selesai_jam }} jam)</span>
+                                    </td>
+                                    <td class="py-3 px-3 whitespace-nowrap">
+                                        <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700" dusk="keterlambatan-{{ $item->id }}">
+                                            {{ $item->lama_keterlambatan }}
+                                        </span>
+                                    </td>
+                                    <td class="py-3 px-3 text-center whitespace-nowrap">
+                                        <x-badge-status :status="$item->status" />
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+
+                @if ($tugasTerlambat->hasPages())
+                    <div class="pt-3 border-t border-slate-100" dusk="pagination-tugas-terlambat">
+                        {{ $tugasTerlambat->links() }}
+                    </div>
+                @endif
+            @endif
+        </x-card>
 
         <!-- TABEL RINCIAN CAPAIAN SLA PER KATEGORI & TARGET STANDAR (sla_standar) -->
         <x-card class="p-5 sm:p-6 space-y-4">
