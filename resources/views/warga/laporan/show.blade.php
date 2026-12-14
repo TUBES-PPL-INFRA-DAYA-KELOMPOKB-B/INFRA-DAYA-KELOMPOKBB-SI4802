@@ -345,10 +345,12 @@
 
             <!-- Kolom Kanan: Status Timeline & Metadata -->
             <div class="space-y-6">
-                <x-card class="p-6 space-y-3">
-                    <h2 class="text-base font-bold text-slate-800 border-b border-slate-100 pb-2">Dukungan Masyarakat</h2>
-                    <x-upvote-button :laporan="$laporan" compact />
-                </x-card>
+                @if (\Illuminate\Support\Facades\Route::has('laporan.upvote.store') && method_exists($laporan, 'upvotes'))
+                    <x-card class="p-6 space-y-3">
+                        <h2 class="text-base font-bold text-slate-800 border-b border-slate-100 pb-2">Dukungan Masyarakat</h2>
+                        <x-upvote-button :laporan="$laporan" compact />
+                    </x-card>
+                @endif
 
                 <x-card class="p-6 space-y-4">
                     <h2 class="text-base font-bold text-slate-800 border-b border-slate-100 pb-2">Informasi Wilayah</h2>

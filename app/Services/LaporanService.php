@@ -52,16 +52,16 @@ class LaporanService
         $validStatuses = ['menunggu_verifikasi', 'diproses', 'selesai', 'ditolak'];
         $filteredStatus = in_array($status, $validStatuses, true) ? $status : null;
 
-        $query = LaporanKerusakan::with(['kelurahan.kecamatan', 'kategori'])
-            ->withCount('upvotes')
-            ->withExists(['upvotes as user_has_upvoted' => fn ($q) => $q->where('warga_id', $wargaId)])
-            ->where('warga_id', $wargaId);
+        $query = LaporanKerusakan::with(['kelurahan.kecamatan', 'kategori']);
 
-        if ($filteredStatus !== null) {
-            $query->where('status', $filteredStatus);
+        if (\Illuminate\Support\Facades\Schema::hasTable('upvotes') && method_exists(LaporanKerusakan::class, 'upvotes')) {
+            $query->withCount('upvotes')
+                ->withExists(['upvotes as user_has_upvoted' => fn ($q) => $q->where('warga_id', $wargaId)]);
         }
 
         return $query
+            ->where('warga_id', $wargaId)
+            ->when($filteredStatus, fn ($query, $st) => $query->where('status', $st))
             ->orderBy('created_at', 'desc')
             ->orderBy('id', 'desc')
             ->paginate($perPage)

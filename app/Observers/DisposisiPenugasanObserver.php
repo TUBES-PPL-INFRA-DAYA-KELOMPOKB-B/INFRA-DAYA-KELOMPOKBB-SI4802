@@ -4,14 +4,22 @@ namespace App\Observers;
 
 use App\Models\DisposisiPenugasan;
 use App\Models\Notifikasi;
+use App\Services\NotifikasiService;
+use Illuminate\Support\Facades\Schema;
 
 class DisposisiPenugasanObserver
 {
     /**
-     * FR22-03: Buat notifikasi untuk Petugas Lapangan saat disposisi baru diterbitkan.
+     * FR22-03 / PBI-28: Buat notifikasi untuk Petugas Lapangan saat disposisi baru diterbitkan.
      */
     public function created(DisposisiPenugasan $disposisi): void
     {
+        if (! Schema::hasColumn('notifikasi', 'tipe')) {
+            app(NotifikasiService::class)->notifyDisposisiCreated($disposisi);
+
+            return;
+        }
+
         if (! $disposisi->petugas_id) {
             return;
         }
