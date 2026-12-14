@@ -391,6 +391,9 @@
             </div>
         </div>
 
+        <!-- PBI-29: Kolom Komentar Laporan -->
+        @include('komentar._thread', ['laporan' => $laporan])
+
         <!-- PBI-23: Kolom Komentar Interaktif -->
         <x-komentar-section :laporan="$laporan" />
     </div>

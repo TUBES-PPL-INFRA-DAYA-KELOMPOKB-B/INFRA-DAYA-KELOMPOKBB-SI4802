@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Schema;
 
 class UmpanBalik extends Model
 {
@@ -39,10 +40,12 @@ class UmpanBalik extends Model
     protected static function booted(): void
     {
         static::saving(function (UmpanBalik $model) {
-            if ($model->skor_rating !== null && $model->rating === null) {
-                $model->rating = $model->skor_rating;
-            } elseif ($model->rating !== null && $model->skor_rating === null) {
-                $model->skor_rating = $model->rating;
+            if (Schema::hasColumn($model->getTable(), 'skor_rating')) {
+                if ($model->skor_rating !== null && $model->rating === null) {
+                    $model->rating = $model->skor_rating;
+                } elseif ($model->rating !== null && $model->skor_rating === null) {
+                    $model->skor_rating = $model->rating;
+                }
             }
 
             if ($model->ulasan !== null && $model->komentar === null) {

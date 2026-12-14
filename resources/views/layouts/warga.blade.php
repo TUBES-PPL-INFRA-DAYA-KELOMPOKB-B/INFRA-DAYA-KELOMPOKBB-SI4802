@@ -76,7 +76,6 @@
                 <!-- Right Action Buttons (Sign in + High-contrast Pill Button) -->
                 <div class="hidden md:flex items-center gap-4">
                     @auth
-<<<<<<< HEAD
                         @if (auth()->user()->isWarga())
                             @php
                                 $navDropdownUnreadList = \App\Models\Notifikasi::forUser((int) auth()->id())
@@ -153,9 +152,6 @@
                                 </div>
                             </div>
                         @endif
-=======
-                        <x-notifikasi-bell variant="dark" />
->>>>>>> d9990c816df09bbe07533bbe268629ebf63a1448
                         <!-- User Menu -->
                         <div class="relative" x-data="{ open: false }" @click.outside="open = false">
                             <button @click="open = !open" class="flex items-center gap-2.5 rounded-xl p-1.5 hover:bg-white/10 transition-colors text-white">
@@ -214,7 +210,7 @@
         <!-- Mobile Drawer Menu -->
         <div x-show="mobileNavOpen" x-transition class="md:hidden border-t border-white/10 bg-[#070B14] px-4 pt-3 pb-6 space-y-3" style="display: none;">
             <a href="{{ url('/') }}" class="block px-3 py-2 rounded-lg text-sm font-semibold text-slate-200 hover:bg-white/10">Beranda</a>
-            <a href="{{ route('laporan.publik.index', [], false) }}" class="block px-3 py-2 rounded-lg text-sm font-semibold text-slate-200 hover:bg-white/10">Daftar Laporan</a>
+            <a href="{{ \Illuminate\Support\Facades\Route::has('laporan.publik.index') ? route('laporan.publik.index', [], false) : '#' }}" class="block px-3 py-2 rounded-lg text-sm font-semibold text-slate-200 hover:bg-white/10">Daftar Laporan</a>
             <a href="{{ route('peta.publik', [], false) }}" class="block px-3 py-2 rounded-lg text-sm font-semibold text-slate-200 hover:bg-white/10">Peta Publik</a>
             <a href="{{ route('tracking.publik', [], false) }}" class="block px-3 py-2 rounded-lg text-sm font-semibold text-slate-200 hover:bg-white/10">Lacak Tiket</a>
             @auth
