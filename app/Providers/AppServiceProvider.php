@@ -4,14 +4,16 @@ namespace App\Providers;
 
 use App\Data\UserLogData;
 use App\Models\DisposisiPenugasan;
+use App\Models\Komentar;
 use App\Models\LaporanKerusakan;
 use App\Models\Notifikasi;
 use App\Models\User;
 use App\Observers\DisposisiPenugasanObserver;
 use App\Observers\LaporanKerusakanObserver;
-use App\Policies\KomentarLaporanPolicy;
+use App\Policies\KomentarPolicy;
 use App\Policies\LaporanPolicy;
 use App\Policies\NotifikasiPolicy;
+use App\Policies\UmpanBalikPolicy;
 use App\Services\UserLogService;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
@@ -26,7 +28,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        if ($this->app->environment('local', 'testing') && class_exists(\Laravel\Dusk\DuskServiceProvider::class)) {
+            $this->app->register(\Laravel\Dusk\DuskServiceProvider::class);
+        }
     }
 
     /**
@@ -44,8 +48,13 @@ class AppServiceProvider extends ServiceProvider
             NotifikasiPolicy::class
         );
 
-        Gate::define('view-komentar', [KomentarLaporanPolicy::class, 'viewKomentar']);
-        Gate::define('create-komentar', [KomentarLaporanPolicy::class, 'createKomentar']);
+        Gate::policy(
+            Komentar::class,
+            KomentarPolicy::class
+        );
+
+        Gate::define('view-penilaian', [UmpanBalikPolicy::class, 'viewPenilaian']);
+        Gate::define('create-penilaian', [UmpanBalikPolicy::class, 'createPenilaian']);
 
         LaporanKerusakan::observe(LaporanKerusakanObserver::class);
         DisposisiPenugasan::observe(DisposisiPenugasanObserver::class);

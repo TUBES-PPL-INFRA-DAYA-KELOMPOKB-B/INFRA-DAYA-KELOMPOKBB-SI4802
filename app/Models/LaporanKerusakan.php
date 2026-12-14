@@ -73,7 +73,8 @@ class LaporanKerusakan extends Model
 
     public function riwayatStatus(): HasMany
     {
-        return $this->hasMany(RiwayatStatus::class, 'laporan_id')->orderBy('created_at', 'desc');
+        return $this->hasMany(RiwayatStatus::class, 'laporan_id')
+            ->orderBy('created_at', 'desc');
     }
 
     public function disposisi(): HasOne
@@ -86,11 +87,15 @@ class LaporanKerusakan extends Model
         return $this->hasOne(UmpanBalik::class, 'laporan_id');
     }
 
+    public function komentar(): HasMany
+    {
+        return $this->hasMany(Komentar::class, 'laporan_id')
+            ->orderBy('created_at', 'asc');
+    }
+
     public function komentarLaporan(): HasMany
     {
-        return $this->hasMany(KomentarLaporan::class, 'laporan_id')
-            ->orderBy('created_at', 'asc')
-            ->orderBy('id', 'asc');
+        return $this->hasMany(KomentarLaporan::class, 'laporan_id');
     }
 
     /**
@@ -125,7 +130,8 @@ class LaporanKerusakan extends Model
 
     public function scopeSiapDisposisi($query)
     {
-        return $query->where('status', 'diproses')->doesntHave('disposisi');
+        return $query->where('status', 'diproses')
+            ->doesntHave('disposisi');
     }
 
     /**

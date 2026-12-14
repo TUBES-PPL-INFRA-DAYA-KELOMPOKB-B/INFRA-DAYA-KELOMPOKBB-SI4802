@@ -2,16 +2,18 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Data\LaporanAdminFilter;
 use App\Data\PersetujuanLaporanData;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\VerifikasiRequest;
 use App\Models\KategoriInfrastruktur;
-use App\Data\LaporanAdminFilter;
 use App\Services\LaporanService;
 use App\Services\TimelineService;
 use App\Services\WilayahService;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\View\View;
 
 class VerifikasiController extends Controller
@@ -43,12 +45,22 @@ class VerifikasiController extends Controller
         $tanggalMulai = $request->query('tanggal_mulai');
         $tanggalAkhir = $request->query('tanggal_akhir');
 
-        $laporanList = $this->laporanService->getPaginatedLaporanAdmin(
-            LaporanAdminFilter::fromRequest($request)
-        );
+        try {
+            $this->guardSimulatedDbError($request);
 
-        $kategoriList = KategoriInfrastruktur::orderBy('nama_kategori')->get();
-        $kecamatanList = $this->wilayahService->getAllKecamatan();
+            $laporanList = $this->laporanService->getPaginatedLaporanAdmin(
+                LaporanAdminFilter::fromRequest($request)
+            );
+
+            $kategoriList = KategoriInfrastruktur::orderBy('nama_kategori')->get();
+            $kecamatanList = $this->wilayahService->getAllKecamatan();
+            $databaseError = null;
+        } catch (\Throwable $e) {
+            $laporanList = new LengthAwarePaginator([], 0, 10);
+            $kategoriList = collect();
+            $kecamatanList = collect();
+            $databaseError = 'Kegagalan pemuatan data dari database. Silakan coba beberapa saat lagi.';
+        }
 
         return view('admin.verifikasi.index', compact(
             'laporanList',
@@ -59,7 +71,8 @@ class VerifikasiController extends Controller
             'kategoriId',
             'kecamatanId',
             'tanggalMulai',
-            'tanggalAkhir'
+            'tanggalAkhir',
+            'databaseError'
         ));
     }
 
@@ -79,22 +92,24 @@ class VerifikasiController extends Controller
      */
     public function setujui(VerifikasiRequest $request, int $id): RedirectResponse
     {
-        try {
-            $laporan = $this->laporanService->setujuiLaporan(
-                $id,
-                auth()->id(),
-                PersetujuanLaporanData::from([
-                    'prioritas' => $request->validated('prioritas'),
-                    'catatan' => $request->validated('catatan_verifikator'),
-                ])
-            );
+        return $this->executeVerifikasiAction(
+            $request,
+            function () use ($request, $id): RedirectResponse {
+                $laporan = $this->laporanService->setujuiLaporan(
+                    $id,
+                    auth()->id(),
+                    PersetujuanLaporanData::from([
+                        'prioritas' => $request->validated('prioritas'),
+                        'catatan' => $request->validated('catatan_verifikator'),
+                    ])
+                );
 
-            return redirect()
-                ->route('admin.verifikasi.show', $id)
-                ->with('success', "Laporan {$laporan->nomor_tiket} berhasil disetujui dan dialihkan ke status Diproses.");
-        } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
-        }
+                return redirect()
+                    ->route('admin.verifikasi.show', $id)
+                    ->with('success', "Laporan {$laporan->nomor_tiket} berhasil disetujui dan dialihkan ke status Diproses.");
+            },
+            'Gagal memproses verifikasi: Gangguan koneksi database.'
+        );
     }
 
     /**
@@ -102,19 +117,21 @@ class VerifikasiController extends Controller
      */
     public function tolak(VerifikasiRequest $request, int $id): RedirectResponse
     {
-        try {
-            $laporan = $this->laporanService->tolakLaporan(
-                $id,
-                auth()->id(),
-                $request->validated('alasan_penolakan')
-            );
+        return $this->executeVerifikasiAction(
+            $request,
+            function () use ($request, $id): RedirectResponse {
+                $laporan = $this->laporanService->tolakLaporan(
+                    $id,
+                    auth()->id(),
+                    $request->validated('alasan_penolakan')
+                );
 
-            return redirect()
-                ->route('admin.verifikasi.index')
-                ->with('success', "Laporan {$laporan->nomor_tiket} berhasil ditolak dengan alasan yang telah dicatat.");
-        } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
-        }
+                return redirect()
+                    ->route('admin.verifikasi.index')
+                    ->with('success', "Laporan {$laporan->nomor_tiket} berhasil ditolak dengan alasan yang telah dicatat.");
+            },
+            'Gagal memproses verifikasi: Gangguan koneksi database.'
+        );
     }
 
     /**
@@ -122,18 +139,40 @@ class VerifikasiController extends Controller
      */
     public function updatePrioritas(VerifikasiRequest $request, int $id): RedirectResponse
     {
-        try {
-            $laporan = $this->laporanService->updatePrioritasLaporan(
-                $id,
-                auth()->id(),
-                $request->validated('prioritas')
-            );
+        return $this->executeVerifikasiAction(
+            $request,
+            function () use ($request, $id): RedirectResponse {
+                $laporan = $this->laporanService->updatePrioritasLaporan(
+                    $id,
+                    auth()->id(),
+                    $request->validated('prioritas')
+                );
 
-            return redirect()
-                ->route('admin.verifikasi.show', $id)
-                ->with('success', "Tingkat prioritas laporan {$laporan->nomor_tiket} berhasil diperbarui menjadi " . ucfirst($laporan->prioritas) . '.');
+                return redirect()
+                    ->route('admin.verifikasi.show', $id)
+                    ->with('success', "Tingkat prioritas laporan {$laporan->nomor_tiket} berhasil diperbarui menjadi ".ucfirst($laporan->prioritas).'.');
+            },
+            'Gagal memperbarui prioritas: Gangguan koneksi database.'
+        );
+    }
+
+    private function executeVerifikasiAction(Request $request, callable $action, string $dbErrorMessage): RedirectResponse
+    {
+        try {
+            $this->guardSimulatedDbError($request);
+
+            return $action();
         } catch (\InvalidArgumentException $e) {
             return back()->with('error', $e->getMessage());
+        } catch (\Throwable $e) {
+            return back()->with('error', $dbErrorMessage);
+        }
+    }
+
+    private function guardSimulatedDbError(Request $request): void
+    {
+        if (app()->environment('local', 'testing') && $request->boolean('simulate_db_error')) {
+            throw new QueryException('sqlite', 'SIMULATED ERROR', [], new \Exception('Database connection lost'));
         }
     }
 }

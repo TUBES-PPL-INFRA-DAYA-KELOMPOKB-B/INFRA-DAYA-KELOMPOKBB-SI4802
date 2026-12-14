@@ -77,8 +77,10 @@ class VerifikasiAdminTest extends TestCase
             'foto_bukti_sebelum' => 'laporan/sebelum/test1.jpg',
             'status' => 'menunggu_verifikasi',
             'prioritas' => 'sedang',
-            'created_at' => Carbon::now()->subDays(2),
         ]);
+        $this->lap1->timestamps = false;
+        $this->lap1->created_at = Carbon::now()->subDays(2);
+        $this->lap1->save();
 
         // LAP2: Drainase, Gedebage, Diproses
         $this->lap2 = LaporanKerusakan::create([
@@ -93,8 +95,37 @@ class VerifikasiAdminTest extends TestCase
             'foto_bukti_sebelum' => 'laporan/sebelum/test2.jpg',
             'status' => 'diproses',
             'prioritas' => 'tinggi',
-            'created_at' => Carbon::now()->subDays(5),
         ]);
+        $this->lap2->timestamps = false;
+        $this->lap2->created_at = Carbon::now()->subDays(5);
+        $this->lap2->save();
+    }
+
+    /**
+     * Memastikan hasil filter pada tabel daftar aduan (terisolasi dari dropdown notifikasi navbar).
+     *
+     * @param  string[]  $expectedTickets
+     */
+    private function assertFilteredTickets(\Illuminate\Testing\TestResponse $response, array $expectedTickets): void
+    {
+        $actualTickets = $response->viewData('laporanList')->pluck('nomor_tiket')->values()->all();
+        $this->assertSame($expectedTickets, $actualTickets);
+
+        $html = $response->getContent();
+        if (empty($expectedTickets)) {
+            $this->assertStringNotContainsString('<tbody', $html);
+
+            return;
+        }
+
+        preg_match('/<tbody[^>]*>(.*?)<\/tbody>/s', $html, $matches);
+        $tbody = $matches[1] ?? '';
+        foreach ($expectedTickets as $ticket) {
+            $this->assertStringContainsString($ticket, $tbody);
+        }
+        foreach (array_diff(['INFRA-001', 'INFRA-002'], $expectedTickets) as $excluded) {
+            $this->assertStringNotContainsString($excluded, $tbody);
+        }
     }
 
     // =========================================================================
@@ -107,8 +138,7 @@ class VerifikasiAdminTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertSee('Daftar Aduan Kerusakan Infrastruktur');
-        $response->assertSee('INFRA-001');
-        $response->assertSee('INFRA-002');
+        $this->assertFilteredTickets($response, ['INFRA-001', 'INFRA-002']);
     }
 
     public function test_tc01_02_cari_laporan_berdasarkan_nomor_tiket_atau_judul(): void
@@ -116,8 +146,7 @@ class VerifikasiAdminTest extends TestCase
         $response = $this->actingAs($this->admin)->get(route('admin.verifikasi.index', ['search' => 'INFRA-001']));
 
         $response->assertStatus(200);
-        $response->assertSee('INFRA-001');
-        $response->assertDontSee('INFRA-002');
+        $this->assertFilteredTickets($response, ['INFRA-001']);
     }
 
     public function test_tc01_03_cari_laporan_kata_kunci_tidak_tersedia_menampilkan_pesan_tidak_ditemukan(): void
@@ -126,7 +155,7 @@ class VerifikasiAdminTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertSee('Data laporan tidak ditemukan');
-        $response->assertDontSee('INFRA-001');
+        $this->assertFilteredTickets($response, []);
     }
 
     public function test_tc01_04_filter_berdasarkan_status_laporan(): void
@@ -134,8 +163,7 @@ class VerifikasiAdminTest extends TestCase
         $response = $this->actingAs($this->admin)->get(route('admin.verifikasi.index', ['status' => 'menunggu_verifikasi']));
 
         $response->assertStatus(200);
-        $response->assertSee('INFRA-001');
-        $response->assertDontSee('INFRA-002');
+        $this->assertFilteredTickets($response, ['INFRA-001']);
     }
 
     public function test_tc01_05_filter_berdasarkan_kategori_infrastruktur(): void
@@ -143,8 +171,7 @@ class VerifikasiAdminTest extends TestCase
         $response = $this->actingAs($this->admin)->get(route('admin.verifikasi.index', ['kategori_id' => $this->kategoriJalan->id]));
 
         $response->assertStatus(200);
-        $response->assertSee('INFRA-001');
-        $response->assertDontSee('INFRA-002');
+        $this->assertFilteredTickets($response, ['INFRA-001']);
     }
 
     public function test_tc01_06_filter_berdasarkan_kecamatan(): void
@@ -152,8 +179,7 @@ class VerifikasiAdminTest extends TestCase
         $response = $this->actingAs($this->admin)->get(route('admin.verifikasi.index', ['kecamatan_id' => $this->kecamatanCoblong->id]));
 
         $response->assertStatus(200);
-        $response->assertSee('INFRA-001');
-        $response->assertDontSee('INFRA-002');
+        $this->assertFilteredTickets($response, ['INFRA-001']);
     }
 
     public function test_tc01_07_filter_berdasarkan_periode_tanggal(): void
@@ -167,8 +193,7 @@ class VerifikasiAdminTest extends TestCase
         ]));
 
         $response->assertStatus(200);
-        $response->assertSee('INFRA-001'); // 2 hari lalu masuk rentang
-        $response->assertDontSee('INFRA-002'); // 5 hari lalu di luar rentang
+        $this->assertFilteredTickets($response, ['INFRA-001']);
     }
 
     public function test_tc01_08_kombinasi_beberapa_filter_sekaligus(): void
@@ -179,8 +204,7 @@ class VerifikasiAdminTest extends TestCase
         ]));
 
         $response->assertStatus(200);
-        $response->assertSee('INFRA-001');
-        $response->assertDontSee('INFRA-002');
+        $this->assertFilteredTickets($response, ['INFRA-001']);
     }
 
     public function test_tc01_09_filter_tidak_ada_hasil_menampilkan_pesan_tidak_ditemukan(): void
@@ -191,6 +215,7 @@ class VerifikasiAdminTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertSee('Data laporan tidak ditemukan');
+        $this->assertFilteredTickets($response, []);
     }
 
     public function test_tc01_10_tampilkan_seluruh_laporan_tanpa_filter(): void
@@ -198,8 +223,7 @@ class VerifikasiAdminTest extends TestCase
         $response = $this->actingAs($this->admin)->get(route('admin.verifikasi.index'));
 
         $response->assertStatus(200);
-        $response->assertSee('INFRA-001');
-        $response->assertSee('INFRA-002');
+        $this->assertFilteredTickets($response, ['INFRA-001', 'INFRA-002']);
     }
 
     public function test_tc01_11_guest_tidak_dapat_akses_daftar_aduan_diarahkan_login(): void

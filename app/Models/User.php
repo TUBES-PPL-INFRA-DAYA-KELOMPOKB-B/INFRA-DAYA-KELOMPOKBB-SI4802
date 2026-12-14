@@ -78,6 +78,11 @@ class User extends Authenticatable
         return $this->hasMany(DisposisiPenugasan::class, 'petugas_id');
     }
 
+    public function upvotes(): HasMany
+    {
+        return $this->hasMany(Upvote::class, 'warga_id');
+    }
+
     public function laporanKerusakan(): HasMany
     {
         return $this->hasMany(LaporanKerusakan::class, 'warga_id');
@@ -103,7 +108,7 @@ class User extends Authenticatable
 
     public function notifikasi(): HasMany
     {
-        return $this->hasMany(Notifikasi::class, 'user_id')->latest('created_at');
+        return $this->hasMany(Notifikasi::class, 'user_id')->orderByDesc('created_at');
     }
 
     /**

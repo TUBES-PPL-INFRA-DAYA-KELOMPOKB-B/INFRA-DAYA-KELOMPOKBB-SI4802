@@ -19,6 +19,7 @@ class UmpanBalikController extends Controller
 
         return redirect()
             ->route('warga.laporan.show', $laporan)
-            ->with('status', 'Terima kasih atas partisipasi Anda! Evaluasi dan ulasan kepuasan perbaikan berhasil disimpan.');
+            ->with('success', 'Terima kasih atas penilaian Anda terhadap pelayanan kami!')
+            ->with('umpan_balik_success', 'Terima kasih atas penilaian Anda terhadap pelayanan kami!');
     }
 }

@@ -59,54 +59,92 @@ class NotifikasiService
             return null;
         }
 
-        $tiket = $laporan->nomor_tiket;
+        $payload = $this->buildStatusPayload($laporan, $newStatus);
+        if ($payload === null) {
+            return null;
+        }
 
-        return match ($newStatus) {
-            'diproses' => $this->createForLaporan(
-                $laporan,
-                'Laporan diverifikasi',
-                "Laporan Anda dengan kode tiket {$tiket} telah diverifikasi oleh Admin DSDABM dan sedang diproses untuk tindak lanjut.",
-                'diproses'
-            ),
-            'ditolak' => $this->createForLaporan(
-                $laporan,
-                'Laporan ditolak',
-                "Laporan Anda dengan kode tiket {$tiket} ditolak oleh verifikator."
-                    . ($laporan->alasan_penolakan ? " Alasan: {$laporan->alasan_penolakan}" : ''),
-                'ditolak'
-            ),
-            'selesai' => $this->createForLaporan(
-                $laporan,
-                'Perbaikan selesai',
-                "Perbaikan untuk laporan dengan kode tiket {$tiket} telah selesai dikerjakan oleh petugas lapangan.",
-                'selesai'
-            ),
-            'dibatalkan' => $this->createForLaporan(
-                $laporan,
-                'Laporan dibatalkan',
-                "Laporan Anda dengan kode tiket {$tiket} telah dibatalkan.",
-                'dibatalkan'
-            ),
-            default => null,
-        };
+        return $this->createForRecipient((int) $laporan->warga_id, $laporan, $payload);
     }
 
     /**
-     * Pemicu notifikasi saat disposisi diterbitkan ke petugas lapangan.
+     * Pemicu notifikasi saat disposisi diterbitkan ke petugas lapangan (untuk Warga & Petugas).
      */
     public function notifyDisposisiCreated(DisposisiPenugasan $disposisi): ?Notifikasi
     {
         $laporan = $disposisi->laporan ?? LaporanKerusakan::find($disposisi->laporan_id);
-        if (! $laporan || ! $laporan->warga_id) {
+        if (! $laporan) {
             return null;
         }
 
-        return $this->createForLaporan(
-            $laporan,
-            'Disposisi diterbitkan',
-            "Disposisi penugasan ke petugas lapangan telah diterbitkan untuk laporan dengan kode tiket {$laporan->nomor_tiket}.",
-            'disposisi'
-        );
+        $wargaNotif = null;
+        if ($laporan->warga_id) {
+            $wargaNotif = $this->createForRecipient((int) $laporan->warga_id, $laporan, [
+                'judul' => 'Disposisi diterbitkan',
+                'pesan' => "Disposisi penugasan ke petugas lapangan telah diterbitkan untuk laporan dengan kode tiket {$laporan->nomor_tiket}.",
+                'status_laporan' => 'disposisi',
+            ]);
+        }
+
+        // TC28-01: Notifikasi tugas baru untuk Petugas Lapangan yang ditugaskan
+        if ($disposisi->petugas_id) {
+            $this->createForRecipient((int) $disposisi->petugas_id, $laporan, [
+                'judul' => 'Penugasan lapangan baru',
+                'pesan' => "Anda ditugaskan menangani laporan kerusakan dengan kode tiket {$laporan->nomor_tiket}.",
+                'status_laporan' => 'ditugaskan',
+            ]);
+        }
+
+        return $wargaNotif;
+    }
+
+    /**
+     * @param  array{judul: string, pesan: string, status_laporan: string}  $payload
+     */
+    private function createForRecipient(int $userId, LaporanKerusakan $laporan, array $payload): Notifikasi
+    {
+        return Notifikasi::create([
+            'user_id' => $userId,
+            'laporan_id' => $laporan->id,
+            'nomor_tiket' => $laporan->nomor_tiket,
+            'judul' => $payload['judul'],
+            'pesan' => $payload['pesan'],
+            'status_laporan' => $payload['status_laporan'],
+            'read_at' => null,
+        ]);
+    }
+
+    /**
+     * @return array{judul: string, pesan: string, status_laporan: string}|null
+     */
+    private function buildStatusPayload(LaporanKerusakan $laporan, string $newStatus): ?array
+    {
+        $tiket = $laporan->nomor_tiket;
+
+        return match ($newStatus) {
+            'diproses' => [
+                'judul' => 'Laporan diverifikasi',
+                'pesan' => "Laporan Anda dengan kode tiket {$tiket} telah diverifikasi oleh Admin DSDABM dan sedang diproses untuk tindak lanjut.",
+                'status_laporan' => 'diproses',
+            ],
+            'ditolak' => [
+                'judul' => 'Laporan ditolak',
+                'pesan' => "Laporan Anda dengan kode tiket {$tiket} ditolak oleh verifikator."
+                    . ($laporan->alasan_penolakan ? " Alasan: {$laporan->alasan_penolakan}" : ''),
+                'status_laporan' => 'ditolak',
+            ],
+            'selesai' => [
+                'judul' => 'Perbaikan selesai',
+                'pesan' => "Perbaikan untuk laporan dengan kode tiket {$tiket} telah selesai dikerjakan oleh petugas lapangan.",
+                'status_laporan' => 'selesai',
+            ],
+            'dibatalkan' => [
+                'judul' => 'Laporan dibatalkan',
+                'pesan' => "Laporan Anda dengan kode tiket {$tiket} telah dibatalkan.",
+                'status_laporan' => 'dibatalkan',
+            ],
+            default => null,
+        };
     }
 
     /**

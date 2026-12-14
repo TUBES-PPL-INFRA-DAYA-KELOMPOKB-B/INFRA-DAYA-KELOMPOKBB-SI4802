@@ -19,13 +19,18 @@ use Illuminate\Support\Str;
 
 class LaporanService
 {
+    public function __construct(
+        protected ?VerifikasiLaporanService $verifikasiService = null
+    ) {
+        $this->verifikasiService ??= new VerifikasiLaporanService();
+    }
+
     /**
      * Generate format nomor tiket unik: INFRA-YYYYMMDD-XXXX
      */
     public function generateNomorTiket(): string
     {
-        $datePrefix = Carbon::now()->format('Ymd');
-        $prefix = "INFRA-{$datePrefix}-";
+        $prefix = 'INFRA-'.Carbon::now()->format('Ymd').'-';
 
         return DB::transaction(function () use ($prefix) {
             $lastTicket = LaporanKerusakan::where('nomor_tiket', 'like', "{$prefix}%")
@@ -33,10 +38,9 @@ class LaporanService
                 ->orderBy('nomor_tiket', 'desc')
                 ->value('nomor_tiket');
 
-            $nextSequence = $lastTicket ? ((int) substr($lastTicket, -4)) + 1 : 1;
-            $newNumber = str_pad((string) $nextSequence, 4, '0', STR_PAD_LEFT);
+            $nextSeq = $lastTicket ? ((int) substr($lastTicket, -4)) + 1 : 1;
 
-            return "{$prefix}{$newNumber}";
+            return $prefix.str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
         });
     }
 
@@ -49,6 +53,8 @@ class LaporanService
         $filteredStatus = in_array($status, $validStatuses, true) ? $status : null;
 
         $query = LaporanKerusakan::with(['kelurahan.kecamatan', 'kategori'])
+            ->withCount('upvotes')
+            ->withExists(['upvotes as user_has_upvoted' => fn ($q) => $q->where('warga_id', $wargaId)])
             ->where('warga_id', $wargaId);
 
         if ($filteredStatus !== null) {
@@ -175,17 +181,11 @@ class LaporanService
     }
 
     /**
-     * Mengambil detail laporan kerusakan untuk keperluan verifikasi (PBI-14).
+     * PBI-14: Delegasi detail laporan kerusakan untuk keperluan verifikasi.
      */
     public function findLaporan(int $id): LaporanKerusakan
     {
-        return LaporanKerusakan::with([
-            'warga',
-            'kategori',
-            'kelurahan.kecamatan',
-            'riwayatStatus.user',
-            'disposisi.petugas',
-        ])->findOrFail($id);
+        return $this->verifikasiService->findLaporan($id);
     }
 
     /**
