@@ -3,6 +3,7 @@
     'compact' => false,
 ])
 
+@if (\Illuminate\Support\Facades\Route::has('laporan.upvote.store') && method_exists($laporan, 'upvotes'))
 @php
     $user = auth()->user();
     $upvotesCount = $laporan->upvotes_count ?? $laporan->upvotes()->count();
@@ -107,3 +108,4 @@
         class="hidden mt-2 text-xs font-medium rounded-xl px-3 py-2"
     ></div>
 </div>
+@endif
