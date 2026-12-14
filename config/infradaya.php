@@ -62,4 +62,68 @@ return [
         // Maksimal jumlah kandidat yang disimpan per laporan
         'max_candidates' => 10,
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Konfigurasi Perhitungan Skor Prioritas (PBI-42)
+    |--------------------------------------------------------------------------
+    | PENTING: PRD Bagian 3.3 & Bagian 9 (#9 - #13) menyatakan bahwa formula,
+    | bobot, normalisasi, dan faktor final belum disahkan stakeholder.
+    | Nilai di bawah ini merupakan konfigurasi sementara (provisional) untuk
+    | mendukung pengujian dan visualisasi pendukung keputusan Admin DSDABM.
+    */
+    'skor_prioritas' => [
+        // Penanda bahwa konfigurasi formula tersedia; set false untuk simulasi konfigurasi belum lengkap
+        'formula_configured' => true,
+
+        // Penanda bahwa formula saat ini bersifat sementara dan menunggu validasi stakeholder
+        'is_provisional' => true,
+
+        // Pengaturan pengurutan daftar laporan Admin (PRD #12)
+        'sorting' => [
+            // Jangan ubah urutan default daftar laporan sebelum disetujui stakeholder
+            'default_by_score' => false,
+            // Sediakan opsi pengurutan manual di filter daftar laporan Admin
+            'allow_sort_option' => true,
+        ],
+
+        // Faktor perhitungan dan bobot sementara (total bobot faktor aktif harus = 1.00)
+        'factors' => [
+            'kategori_bobot' => [
+                'label' => 'Bobot Kategori Infrastruktur',
+                'enabled' => true,
+                'weight' => 0.45,
+                'max_value' => 4, // Skala 1 (Rendah) s/d 4 (Kritis) pada kategori_infrastruktur.bobot_prioritas
+            ],
+            'upvote' => [
+                'label' => 'Dukungan Warga (Upvote PBI-40)',
+                'enabled' => true,
+                'weight' => 0.30,
+                'cap' => 20, // Batas normalisasi agar upvote masif tidak mendominasi faktor lain (PRD 3.3.6)
+            ],
+            'usia_laporan' => [
+                'label' => 'Usia Laporan (Hari Menunggu)',
+                'enabled' => true,
+                'weight' => 0.25,
+                'cap_days' => 30, // Batas normalisasi usia laporan (hari)
+            ],
+            // Faktor berikut dinonaktifkan secara default karena belum ada aturan resmi/persetujuan (Guardrail #15 & #16)
+            'tingkat_keparahan' => [
+                'label' => 'Tingkat Keparahan',
+                'enabled' => false,
+                'weight' => 0.0,
+                'max_value' => 4,
+            ],
+            'lokasi' => [
+                'label' => 'Indikator Lokasi',
+                'enabled' => false,
+                'weight' => 0.0,
+            ],
+            'duplikat' => [
+                'label' => 'Indikasi Duplikat (PBI-41)',
+                'enabled' => false,
+                'weight' => 0.0,
+            ],
+        ],
+    ],
 ];

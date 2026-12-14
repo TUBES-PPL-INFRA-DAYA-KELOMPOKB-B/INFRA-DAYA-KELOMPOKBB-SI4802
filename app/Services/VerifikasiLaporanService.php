@@ -13,24 +13,40 @@ class VerifikasiLaporanService
     private const VALID_PRIORITAS = ['rendah', 'sedang', 'tinggi'];
 
     /**
-     * Mengambil daftar laporan untuk antrean verifikasi admin dengan filter multi-kriteria (PBI-13).
+     * Mengambil daftar laporan untuk antrean verifikasi admin dengan filter multi-kriteria (PBI-13 & PBI-42).
      *
-     * @param  array{search?: ?string, status?: ?string, kategori_id?: ?int, kecamatan_id?: ?int, tanggal_mulai?: ?string, tanggal_akhir?: ?string}  $filters
+     * @param  array{search?: ?string, status?: ?string, kategori_id?: ?int, kecamatan_id?: ?int, tanggal_mulai?: ?string, tanggal_akhir?: ?string, sort?: ?string}  $filters
      */
     public function getPaginatedLaporanAdmin(array $filters = [], int $perPage = 10): LengthAwarePaginator
     {
-        $query = LaporanKerusakan::with(['warga', 'kategori', 'kelurahan.kecamatan']);
+        $allowSort = (bool) config('infradaya.skor_prioritas.sorting.allow_sort_option', true);
+        $defaultByScore = (bool) config('infradaya.skor_prioritas.sorting.default_by_score', false);
+        $effectiveSort = ($filters['sort'] ?? null) ?: ($defaultByScore ? 'skor_tertinggi' : null);
+
+        $query = LaporanKerusakan::with(['warga', 'kategori', 'kelurahan.kecamatan'])
+            ->withCount('upvotes');
         $this->applyAdminFilters($query, $filters);
 
+        if ($allowSort && $effectiveSort === 'skor_tertinggi') {
+            $query->orderByRaw('CASE WHEN skor_prioritas IS NULL THEN 1 ELSE 0 END ASC')
+                ->orderByDesc('skor_prioritas')
+                ->orderByDesc('created_at');
+        } elseif ($allowSort && $effectiveSort === 'skor_terendah') {
+            $query->orderByRaw('CASE WHEN skor_prioritas IS NULL THEN 1 ELSE 0 END ASC')
+                ->orderBy('skor_prioritas', 'asc')
+                ->orderByDesc('created_at');
+        } else {
+            $query->orderByRaw("CASE WHEN status = 'menunggu_verifikasi' THEN 0 ELSE 1 END")
+                ->orderBy('created_at', 'desc');
+        }
+
         return $query
-            ->orderByRaw("CASE WHEN status = 'menunggu_verifikasi' THEN 0 ELSE 1 END")
-            ->orderBy('created_at', 'desc')
             ->paginate($perPage)
             ->withQueryString();
     }
 
     /**
-     * Mengambil detail laporan kerusakan untuk keperluan verifikasi (PBI-14).
+     * Mengambil detail laporan kerusakan untuk keperluan verifikasi (PBI-14 & PBI-42).
      */
     public function findLaporan(int $id): LaporanKerusakan
     {
@@ -40,7 +56,7 @@ class VerifikasiLaporanService
             'kelurahan.kecamatan',
             'riwayatStatus.user',
             'disposisi.petugas',
-        ])->findOrFail($id);
+        ])->withCount('upvotes')->findOrFail($id);
     }
 
     /**
