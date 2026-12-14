@@ -2,11 +2,14 @@
 
 namespace App\Http\Requests\Warga;
 
+use App\Http\Requests\Concerns\SanitizesInput;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 class PenilaianRequest extends FormRequest
 {
+    use SanitizesInput;
+
     public function authorize(): bool
     {
         return $this->user() !== null && $this->user()->isWarga();
@@ -17,13 +20,7 @@ class PenilaianRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
-        $raw = (string) $this->input('ulasan', '');
-        $cleaned = preg_replace('#<(script|style)\b[^>]*>.*?</\1>#is', '', $raw) ?? '';
-        $cleaned = trim(strip_tags($cleaned));
-
-        $this->merge([
-            'ulasan' => $cleaned,
-        ]);
+        $this->sanitizeFields(['ulasan']);
     }
 
     /**

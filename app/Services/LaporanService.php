@@ -78,43 +78,7 @@ class LaporanService
             // Retry hingga 3 kali jika terjadi race condition nomor_tiket duplikat saat concurrent insert (AC06-01)
             for ($attempt = 1; $attempt <= 3; $attempt++) {
                 try {
-                    return DB::transaction(function () use ($wargaId, $data, $path) {
-                        $kelurahanId = $data['kelurahan_id'] ?? Kelurahan::value('id');
-                        $latitude = (float) ($data['latitude'] ?? -6.91746400);
-                        $longitude = (float) ($data['longitude'] ?? 107.61912300);
-
-                        $deskripsi = $data['deskripsi_kondisi'];
-                        if (! empty($data['patokan_lokasi']) && ! str_contains($deskripsi, $data['patokan_lokasi'])) {
-                            $deskripsi .= "\n[Patokan Lokasi: ".trim($data['patokan_lokasi']).']';
-                        }
-
-                        // PBI-11 (KF-11.4): Nilai awal prioritas laporan diisi dengan tingkat keparahan default kategori
-                        $kategori = KategoriInfrastruktur::find($data['kategori_id']);
-                        $prioritasAwal = $kategori?->tingkat_keparahan_default ?? 'sedang';
-
-                        $laporan = LaporanKerusakan::create([
-                            'nomor_tiket' => $this->generateNomorTiket(),
-                            'warga_id' => $wargaId,
-                            'kelurahan_id' => $kelurahanId,
-                            'kategori_id' => $data['kategori_id'],
-                            'judul' => $data['judul'],
-                            'deskripsi_kondisi' => $deskripsi,
-                            'latitude' => $latitude,
-                            'longitude' => $longitude,
-                            'foto_bukti_sebelum' => $path,
-                            'status' => 'menunggu_verifikasi',
-                            'prioritas' => $prioritasAwal,
-                        ]);
-
-                        RiwayatStatus::create([
-                            'laporan_id' => $laporan->id,
-                            'user_id' => $wargaId,
-                            'status' => 'menunggu_verifikasi',
-                            'keterangan' => 'Laporan kerusakan berhasil diajukan oleh pelapor.',
-                        ]);
-
-                        return $laporan;
-                    });
+                    return $this->persistCreatedLaporan($wargaId, $data, $path);
                 } catch (\Illuminate\Database\QueryException $e) {
                     if ($attempt === 3 || (string) $e->getCode() !== '23000') {
                         throw $e;
@@ -139,34 +103,28 @@ class LaporanService
         }
 
         return DB::transaction(function () use ($laporan, $data, $foto) {
+            $fotoPath = $laporan->foto_bukti_sebelum;
             if ($foto) {
-                if ($laporan->foto_bukti_sebelum) {
-                    FileUploadService::deletePublicFile($laporan->foto_bukti_sebelum);
+                if ($fotoPath) {
+                    FileUploadService::deletePublicFile($fotoPath);
                 }
-                $data['foto_bukti_sebelum'] = FileUploadService::storePublicFile($foto, 'laporan/sebelum');
-            }
-
-            $deskripsi = $data['deskripsi_kondisi'];
-            if (! empty($data['patokan_lokasi']) && ! str_contains($deskripsi, $data['patokan_lokasi'])) {
-                $deskripsi .= "\n[Patokan Lokasi: ".trim($data['patokan_lokasi']).']';
+                $fotoPath = FileUploadService::storePublicFile($foto, 'laporan/sebelum');
             }
 
             $laporan->update([
                 'kelurahan_id' => $data['kelurahan_id'] ?? $laporan->kelurahan_id,
                 'kategori_id' => $data['kategori_id'],
                 'judul' => $data['judul'],
-                'deskripsi_kondisi' => $deskripsi,
+                'deskripsi_kondisi' => $this->appendPatokanLokasi($data['deskripsi_kondisi'], $data['patokan_lokasi'] ?? null),
                 'latitude' => (float) $data['latitude'],
                 'longitude' => (float) $data['longitude'],
-                'foto_bukti_sebelum' => $data['foto_bukti_sebelum'] ?? $laporan->foto_bukti_sebelum,
+                'foto_bukti_sebelum' => $fotoPath,
             ]);
 
-            RiwayatStatus::create([
-                'laporan_id' => $laporan->id,
-                'user_id' => $laporan->warga_id,
-                'status' => $laporan->status,
-                'keterangan' => 'Data laporan dan titik koordinat diperbarui oleh pelapor.',
-            ]);
+            $this->recordRiwayat(
+                $laporan,
+                'Data laporan dan titik koordinat diperbarui oleh pelapor.'
+            );
 
             return $laporan;
         });
@@ -186,20 +144,69 @@ class LaporanService
                 FileUploadService::deletePublicFile($laporan->foto_bukti_sebelum);
             }
 
+            $alasan = trim($alasanPembatalan);
             $laporan->update([
                 'status' => 'dibatalkan',
-                'alasan_pembatalan' => trim($alasanPembatalan),
+                'alasan_pembatalan' => $alasan,
             ]);
 
-            RiwayatStatus::create([
-                'laporan_id' => $laporan->id,
-                'user_id' => $userId ?? $laporan->warga_id,
-                'status' => 'dibatalkan',
-                'keterangan' => 'Laporan dibatalkan oleh pelapor. Alasan: '.trim($alasanPembatalan),
-            ]);
+            $this->recordRiwayat(
+                $laporan,
+                'Laporan dibatalkan oleh pelapor. Alasan: '.$alasan,
+                $userId
+            );
 
             return $laporan;
         });
+    }
+
+    private function persistCreatedLaporan(int $wargaId, array $data, string $path): LaporanKerusakan
+    {
+        return DB::transaction(function () use ($wargaId, $data, $path) {
+            // PBI-11 (KF-11.4): Nilai awal prioritas laporan diisi dengan tingkat keparahan default kategori
+            $kategori = KategoriInfrastruktur::find($data['kategori_id']);
+
+            $laporan = LaporanKerusakan::create([
+                'nomor_tiket' => $this->generateNomorTiket(),
+                'warga_id' => $wargaId,
+                'kelurahan_id' => $data['kelurahan_id'] ?? Kelurahan::value('id'),
+                'kategori_id' => $data['kategori_id'],
+                'judul' => $data['judul'],
+                'deskripsi_kondisi' => $this->appendPatokanLokasi($data['deskripsi_kondisi'], $data['patokan_lokasi'] ?? null),
+                'latitude' => (float) ($data['latitude'] ?? -6.91746400),
+                'longitude' => (float) ($data['longitude'] ?? 107.61912300),
+                'foto_bukti_sebelum' => $path,
+                'status' => 'menunggu_verifikasi',
+                'prioritas' => $kategori?->tingkat_keparahan_default ?? 'sedang',
+            ]);
+
+            $this->recordRiwayat(
+                $laporan,
+                'Laporan kerusakan berhasil diajukan oleh pelapor.',
+                $wargaId
+            );
+
+            return $laporan;
+        });
+    }
+
+    private function appendPatokanLokasi(string $deskripsi, ?string $patokanLokasi): string
+    {
+        if (! empty($patokanLokasi) && ! str_contains($deskripsi, $patokanLokasi)) {
+            return $deskripsi."\n[Patokan Lokasi: ".trim($patokanLokasi).']';
+        }
+
+        return $deskripsi;
+    }
+
+    private function recordRiwayat(LaporanKerusakan $laporan, string $keterangan, ?int $userId = null): void
+    {
+        RiwayatStatus::create([
+            'laporan_id' => $laporan->id,
+            'user_id' => $userId ?? (int) $laporan->warga_id,
+            'status' => $laporan->status,
+            'keterangan' => $keterangan,
+        ]);
     }
 
     public function deleteLaporan(LaporanKerusakan $laporan, ?string $alasan = null, ?int $userId = null): bool
