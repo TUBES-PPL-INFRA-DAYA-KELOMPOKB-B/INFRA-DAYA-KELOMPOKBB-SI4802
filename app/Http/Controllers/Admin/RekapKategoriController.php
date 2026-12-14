@@ -81,10 +81,6 @@ class RekapKategoriController extends Controller
      */
     public function index(Request $request): View|JsonResponse|Response
     {
-        $isPimpinan = $request->routeIs('pimpinan.*');
-        $indexRouteName = $isPimpinan ? 'pimpinan.rekap-kategori.index' : 'admin.rekap-kategori.index';
-        $showRouteName = $isPimpinan ? 'pimpinan.rekap-kategori.show' : 'admin.rekap-kategori.show';
-
         $periodResult = $this->period($request);
 
         if (! $periodResult['valid']) {
@@ -92,19 +88,10 @@ class RekapKategoriController extends Controller
                 return $this->support->validationErrorJson($periodResult['errors']);
             }
 
-            return $this->renderInvalidPeriodResponse(
-                $request,
-                $periodResult['errors'],
-                $isPimpinan,
-                $indexRouteName,
-                $showRouteName
-            );
+            return $this->renderInvalidPeriodResponse($request, $periodResult['errors']);
         }
 
-        $activePeriod = [
-            'tanggal_mulai' => $periodResult['tanggal_mulai'],
-            'tanggal_akhir' => $periodResult['tanggal_akhir'],
-        ];
+        $activePeriod = $this->dates($periodResult);
 
         try {
             $summaryData = $this->rekapKategoriService->getCategorySummaryData(
@@ -124,22 +111,8 @@ class RekapKategoriController extends Controller
             }
 
             return response()->view('admin.rekap-kategori.index', [
-                'filters' => $activePeriod,
-                'activePeriod' => null,
-                'activePeriodLabel' => null,
-                'rows' => [],
-                'chartData' => [],
-                'overall' => null,
-                'hasMasterCategories' => true,
-                'noMasterAndNoReports' => false,
-                'periodHasNoReports' => false,
-                'updatedAtWib' => null,
-                'isPimpinan' => $isPimpinan,
-                'showRouteName' => $showRouteName,
-                'resetRoute' => route($indexRouteName),
-                'validationErrors' => [],
+                ...$this->indexDefaults($request, $activePeriod),
                 'loadFailed' => true,
-                'retryUrl' => $request->fullUrl(),
             ], 500);
         }
 
@@ -150,7 +123,38 @@ class RekapKategoriController extends Controller
         }
 
         return view('admin.rekap-kategori.index', [
-            'filters' => $activePeriod,
+            ...$this->indexDefaults($request, $activePeriod),
+            ...$this->summaryFields($activePeriod, $summaryData),
+        ]);
+    }
+
+    private function indexDefaults(Request $request, array $filters): array
+    {
+        $isPimpinan = $request->routeIs('pimpinan.*');
+
+        return [
+            'filters' => $filters,
+            'activePeriod' => null,
+            'activePeriodLabel' => null,
+            'rows' => [],
+            'chartData' => [],
+            'overall' => null,
+            'hasMasterCategories' => true,
+            'noMasterAndNoReports' => false,
+            'periodHasNoReports' => false,
+            'updatedAtWib' => null,
+            'isPimpinan' => $isPimpinan,
+            'showRouteName' => $this->categoryRoute($request, 'show'),
+            'resetRoute' => route($this->categoryRoute($request, 'index')),
+            'validationErrors' => [],
+            'loadFailed' => false,
+            'retryUrl' => $request->fullUrl(),
+        ];
+    }
+
+    private function summaryFields(array $activePeriod, array $summaryData): array
+    {
+        return [
             'activePeriod' => $activePeriod,
             'activePeriodLabel' => $this->rekapService->formatActivePeriodLabel(
                 $activePeriod['tanggal_mulai'],
@@ -163,13 +167,7 @@ class RekapKategoriController extends Controller
             'noMasterAndNoReports' => $summaryData['no_master_and_no_reports'],
             'periodHasNoReports' => $summaryData['period_has_no_reports'],
             'updatedAtWib' => $summaryData['updated_at_wib'],
-            'isPimpinan' => $isPimpinan,
-            'showRouteName' => $showRouteName,
-            'resetRoute' => route($indexRouteName),
-            'validationErrors' => [],
-            'loadFailed' => false,
-            'retryUrl' => $request->fullUrl(),
-        ]);
+        ];
     }
 
     /**
@@ -177,17 +175,10 @@ class RekapKategoriController extends Controller
      */
     public function show(Request $request, string $kategori): View|RedirectResponse|JsonResponse|Response
     {
-        $isPimpinan = $request->routeIs('pimpinan.*');
-        $indexRouteName = $isPimpinan ? 'pimpinan.rekap-kategori.index' : 'admin.rekap-kategori.index';
-        $showRouteName = $isPimpinan ? 'pimpinan.rekap-kategori.show' : 'admin.rekap-kategori.show';
+        $indexRouteName = $this->categoryRoute($request, 'index');
         $periodResult = $this->period($request);
-
-        $backToSummaryUrl = $periodResult['valid']
-            ? route($indexRouteName, [
-                'tanggal_mulai' => $periodResult['tanggal_mulai'],
-                'tanggal_akhir' => $periodResult['tanggal_akhir'],
-            ])
-            : route($indexRouteName);
+        $activePeriod = $periodResult['valid'] ? $this->dates($periodResult) : [];
+        $backToSummaryUrl = route($indexRouteName, $activePeriod);
 
         // 1. Validasi kategori rincian (ID master atau penanda khusus tidak-tersedia) (AC39-24, TC39-21)
         $resolvedCategory = $this->rekapKategoriService->resolveCategoryParameter($kategori);
@@ -221,11 +212,6 @@ class RekapKategoriController extends Controller
             ], 422);
         }
 
-        $activePeriod = [
-            'tanggal_mulai' => $periodResult['tanggal_mulai'],
-            'tanggal_akhir' => $periodResult['tanggal_akhir'],
-        ];
-
         try {
             $detailData = $this->rekapKategoriService->getCategoryDetailData(
                 $resolvedCategory,
@@ -251,16 +237,12 @@ class RekapKategoriController extends Controller
         }
 
         if ($detailData['redirect_to_page'] !== null) {
-            $redirectParams = [
-                'kategori' => $resolvedCategory['route_param'],
-                'tanggal_mulai' => $activePeriod['tanggal_mulai'],
-                'tanggal_akhir' => $activePeriod['tanggal_akhir'],
-            ];
+            $params = ['kategori' => $resolvedCategory['route_param'], ...$activePeriod];
             if ($detailData['redirect_to_page'] > 1) {
-                $redirectParams['page'] = $detailData['redirect_to_page'];
+                $params['page'] = $detailData['redirect_to_page'];
             }
 
-            return redirect()->route($showRouteName, $redirectParams);
+            return redirect()->route($this->categoryRoute($request, 'show'), $params);
         }
 
         if ($request->expectsJson()) {
@@ -270,6 +252,28 @@ class RekapKategoriController extends Controller
         return view('admin.rekap-kategori.show', [
             ...$this->detailDefaults($request, $backToSummaryUrl),
             'kategoriMeta' => $resolvedCategory,
+            ...$this->detailFields($activePeriod, $detailData),
+        ]);
+    }
+
+    private function categoryRoute(Request $request, string $action): string
+    {
+        $prefix = $request->routeIs('pimpinan.*') ? 'pimpinan' : 'admin';
+
+        return "{$prefix}.rekap-kategori.{$action}";
+    }
+
+    private function dates(array $periodResult): array
+    {
+        return [
+            'tanggal_mulai' => $periodResult['tanggal_mulai'],
+            'tanggal_akhir' => $periodResult['tanggal_akhir'],
+        ];
+    }
+
+    private function detailFields(array $activePeriod, array $detailData): array
+    {
+        return [
             'activePeriod' => $activePeriod,
             'activePeriodLabel' => $this->rekapService->formatActivePeriodLabel(
                 $activePeriod['tanggal_mulai'],
@@ -278,7 +282,7 @@ class RekapKategoriController extends Controller
             'stats' => $detailData['stats'],
             'laporanList' => $detailData['laporanList'],
             'updatedAtWib' => $detailData['updated_at_wib'],
-        ]);
+        ];
     }
 
     /**
@@ -286,24 +290,14 @@ class RekapKategoriController extends Controller
      *
      * @param  array<string, string>  $validationErrors
      */
-    protected function renderInvalidPeriodResponse(
-        Request $request,
-        array $validationErrors,
-        bool $isPimpinan,
-        string $indexRouteName,
-        string $showRouteName
-    ): Response {
+    private function renderInvalidPeriodResponse(Request $request, array $validationErrors): Response
+    {
         $previousPeriod = $this->resolvePreviousValidPeriod($request);
-        $rows = [];
-        $chartData = [];
-        $overall = null;
-        $hasMasterCategories = true;
-        $noMasterAndNoReports = false;
-        $periodHasNoReports = false;
-        $updatedAtWib = null;
-        $activePeriod = null;
-        $activePeriodLabel = null;
-        $loadFailed = false;
+        $data = $this->indexDefaults($request, [
+            'tanggal_mulai' => $request->query('tanggal_mulai', $previousPeriod['tanggal_mulai'] ?? ''),
+            'tanggal_akhir' => $request->query('tanggal_akhir', $previousPeriod['tanggal_akhir'] ?? ''),
+        ]);
+        $data['validationErrors'] = $validationErrors;
 
         if ($previousPeriod !== null) {
             try {
@@ -311,45 +305,14 @@ class RekapKategoriController extends Controller
                     $previousPeriod['tanggal_mulai'],
                     $previousPeriod['tanggal_akhir']
                 );
-                $rows = $summaryData['rows'];
-                $chartData = $summaryData['chart'];
-                $overall = $summaryData['overall'];
-                $hasMasterCategories = $summaryData['has_master_categories'];
-                $noMasterAndNoReports = $summaryData['no_master_and_no_reports'];
-                $periodHasNoReports = $summaryData['period_has_no_reports'];
-                $updatedAtWib = $summaryData['updated_at_wib'];
-                $activePeriod = $previousPeriod;
-                $activePeriodLabel = $this->rekapService->formatActivePeriodLabel(
-                    $previousPeriod['tanggal_mulai'],
-                    $previousPeriod['tanggal_akhir']
-                );
+                $data = array_replace($data, $this->summaryFields($previousPeriod, $summaryData));
             } catch (\Throwable $e) {
                 Log::error('Gagal memuat periode sebelumnya pada rekapitulasi kategori', ['error' => $e->getMessage()]);
-                $loadFailed = true;
+                $data['loadFailed'] = true;
             }
         }
 
-        return response()->view('admin.rekap-kategori.index', [
-            'filters' => [
-                'tanggal_mulai' => $request->query('tanggal_mulai', $previousPeriod['tanggal_mulai'] ?? ''),
-                'tanggal_akhir' => $request->query('tanggal_akhir', $previousPeriod['tanggal_akhir'] ?? ''),
-            ],
-            'activePeriod' => $activePeriod,
-            'activePeriodLabel' => $activePeriodLabel,
-            'rows' => $rows,
-            'chartData' => $chartData,
-            'overall' => $overall,
-            'hasMasterCategories' => $hasMasterCategories,
-            'noMasterAndNoReports' => $noMasterAndNoReports,
-            'periodHasNoReports' => $periodHasNoReports,
-            'updatedAtWib' => $updatedAtWib,
-            'isPimpinan' => $isPimpinan,
-            'showRouteName' => $showRouteName,
-            'resetRoute' => route($indexRouteName),
-            'validationErrors' => $validationErrors,
-            'loadFailed' => $loadFailed,
-            'retryUrl' => $request->fullUrl(),
-        ], 422);
+        return response()->view('admin.rekap-kategori.index', $data, 422);
     }
 
     /**

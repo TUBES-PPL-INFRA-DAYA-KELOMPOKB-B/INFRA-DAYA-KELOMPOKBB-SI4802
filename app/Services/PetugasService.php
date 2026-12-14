@@ -7,6 +7,7 @@ use App\Models\HasilPerbaikan;
 use App\Models\RiwayatStatus;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -30,8 +31,7 @@ class PetugasService
     ): LengthAwarePaginator {
         $query = User::where('role', 'petugas')->withCount([
             'penugasanPetugas as total_tugas',
-            'penugasanPetugas as tugas_aktif' => fn ($tasks) =>
-                $tasks->where('status_penugasan', '!=', 'selesai'),
+            'penugasanPetugas as tugas_aktif' => fn ($tasks) => $this->belumSelesai($tasks),
         ]);
 
         if ($search) {
@@ -67,7 +67,7 @@ class PetugasService
             ->first();
 
         $bertugas = User::where('role', 'petugas')
-            ->whereHas('penugasanPetugas', fn ($q) => $q->where('status_penugasan', '!=', 'selesai'))
+            ->whereHas('penugasanPetugas', fn ($q) => $this->belumSelesai($q))
             ->count();
 
         return [
@@ -135,11 +135,9 @@ class PetugasService
         return DB::transaction(function () use ($id) {
             $petugas = $this->kunciPetugas($id);
             if ($petugas->is_active) {
-                $blockingTasks = $petugas->penugasanPetugas()
-                    ->with('laporan')
-                    ->where('status_penugasan', '!=', 'selesai')
-                    ->lockForUpdate()
-                    ->get();
+                $query = $this->belumSelesai($petugas->penugasanPetugas()->getQuery());
+                $query->with('laporan');
+                $blockingTasks = $query->lockForUpdate()->get();
 
                 if ($blockingTasks->isNotEmpty()) {
                     return [
@@ -161,6 +159,11 @@ class PetugasService
                 'status' => $aktif ? 'aktif' : 'nonaktif',
             ];
         });
+    }
+
+    private function belumSelesai(Builder $query): Builder
+    {
+        return $query->where('status_penugasan', '!=', 'selesai');
     }
 
     private function kunciPetugas(int $id): User
