@@ -10,6 +10,7 @@ use App\Models\Notifikasi;
 use App\Models\User;
 use App\Observers\DisposisiPenugasanObserver;
 use App\Observers\LaporanKerusakanObserver;
+use App\Policies\KomentarLaporanPolicy;
 use App\Policies\KomentarPolicy;
 use App\Policies\LaporanPolicy;
 use App\Policies\NotifikasiPolicy;
@@ -52,6 +53,9 @@ class AppServiceProvider extends ServiceProvider
             Komentar::class,
             KomentarPolicy::class
         );
+
+        Gate::define('view-komentar', [KomentarLaporanPolicy::class, 'viewKomentar']);
+        Gate::define('create-komentar', [KomentarLaporanPolicy::class, 'createKomentar']);
 
         Gate::define('view-penilaian', [UmpanBalikPolicy::class, 'viewPenilaian']);
         Gate::define('create-penilaian', [UmpanBalikPolicy::class, 'createPenilaian']);
