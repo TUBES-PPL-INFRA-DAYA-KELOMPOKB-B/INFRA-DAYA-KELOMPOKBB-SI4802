@@ -136,6 +136,33 @@ class Pbi13DaftarAduanTest extends TestCase
     }
 
     /**
+     * Memastikan hasil filter pada tabel daftar aduan (terisolasi dari dropdown notifikasi navbar).
+     *
+     * @param  string[]  $expectedTickets
+     */
+    private function assertFilteredTickets(\Illuminate\Testing\TestResponse $response, array $expectedTickets): void
+    {
+        $actualTickets = $response->viewData('laporanList')->pluck('nomor_tiket')->values()->all();
+        $this->assertSame($expectedTickets, $actualTickets);
+
+        $html = $response->getContent();
+        if (empty($expectedTickets)) {
+            $this->assertStringNotContainsString('<tbody', $html);
+
+            return;
+        }
+
+        preg_match('/<tbody[^>]*>(.*?)<\/tbody>/s', $html, $matches);
+        $tbody = $matches[1] ?? '';
+        foreach ($expectedTickets as $ticket) {
+            $this->assertStringContainsString($ticket, $tbody);
+        }
+        foreach (array_diff(['INFRA-001', 'INFRA-002'], $expectedTickets) as $excluded) {
+            $this->assertStringNotContainsString($excluded, $tbody);
+        }
+    }
+
+    /**
      * TC01-01: ADM1 telah login -> Buka halaman Daftar Aduan -> Menampilkan daftar laporan yang tersedia.
      */
     public function test_tc01_01_admin_telah_login_dapat_melihat_daftar_laporan(): void
@@ -144,8 +171,7 @@ class Pbi13DaftarAduanTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertSee('Daftar Aduan Kerusakan Infrastruktur');
-        $response->assertSee('INFRA-001');
-        $response->assertSee('INFRA-002');
+        $this->assertFilteredTickets($response, ['INFRA-001', 'INFRA-002']);
     }
 
     /**
@@ -158,8 +184,7 @@ class Pbi13DaftarAduanTest extends TestCase
         ]));
 
         $response->assertStatus(200);
-        $response->assertSee('INFRA-001');
-        $response->assertDontSee('INFRA-002');
+        $this->assertFilteredTickets($response, ['INFRA-001']);
     }
 
     /**
@@ -173,8 +198,7 @@ class Pbi13DaftarAduanTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertSee('Data laporan tidak ditemukan');
-        $response->assertDontSee('INFRA-001');
-        $response->assertDontSee('INFRA-002');
+        $this->assertFilteredTickets($response, []);
     }
 
     /**
@@ -187,8 +211,7 @@ class Pbi13DaftarAduanTest extends TestCase
         ]));
 
         $response->assertStatus(200);
-        $response->assertSee('INFRA-001');
-        $response->assertDontSee('INFRA-002');
+        $this->assertFilteredTickets($response, ['INFRA-001']);
     }
 
     /**
@@ -201,8 +224,7 @@ class Pbi13DaftarAduanTest extends TestCase
         ]));
 
         $response->assertStatus(200);
-        $response->assertSee('INFRA-001');
-        $response->assertDontSee('INFRA-002');
+        $this->assertFilteredTickets($response, ['INFRA-001']);
     }
 
     /**
@@ -215,8 +237,7 @@ class Pbi13DaftarAduanTest extends TestCase
         ]));
 
         $response->assertStatus(200);
-        $response->assertSee('INFRA-001');
-        $response->assertDontSee('INFRA-002');
+        $this->assertFilteredTickets($response, ['INFRA-001']);
     }
 
     /**
@@ -233,8 +254,7 @@ class Pbi13DaftarAduanTest extends TestCase
         ]));
 
         $response->assertStatus(200);
-        $response->assertSee('INFRA-001'); // 2 hari lalu masuk rentang
-        $response->assertDontSee('INFRA-002'); // 5 hari lalu di luar rentang
+        $this->assertFilteredTickets($response, ['INFRA-001']);
     }
 
     /**
@@ -248,8 +268,7 @@ class Pbi13DaftarAduanTest extends TestCase
         ]));
 
         $response->assertStatus(200);
-        $response->assertSee('INFRA-001');
-        $response->assertDontSee('INFRA-002');
+        $this->assertFilteredTickets($response, ['INFRA-001']);
     }
 
     /**
@@ -263,8 +282,7 @@ class Pbi13DaftarAduanTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertSee('Data laporan tidak ditemukan');
-        $response->assertDontSee('INFRA-001');
-        $response->assertDontSee('INFRA-002');
+        $this->assertFilteredTickets($response, []);
     }
 
     /**
@@ -275,8 +293,7 @@ class Pbi13DaftarAduanTest extends TestCase
         $response = $this->actingAs($this->admin)->get(route('admin.verifikasi.index'));
 
         $response->assertStatus(200);
-        $response->assertSee('INFRA-001');
-        $response->assertSee('INFRA-002');
+        $this->assertFilteredTickets($response, ['INFRA-001', 'INFRA-002']);
     }
 
     /**
@@ -306,7 +323,6 @@ class Pbi13DaftarAduanTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee('Kegagalan pemuatan data');
         $response->assertSee('Data laporan tidak ditemukan');
-        $response->assertDontSee('INFRA-001');
-        $response->assertDontSee('INFRA-002');
+        $this->assertFilteredTickets($response, []);
     }
 }
