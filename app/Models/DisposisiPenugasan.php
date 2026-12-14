@@ -13,7 +13,7 @@ class DisposisiPenugasan extends Model
 
     protected $table = 'disposisi_penugasan';
 
-    protected $fillable = [
+    private const ATRIBUT_DISPOSISI = [
         'nomor_surat_tugas',
         'laporan_id',
         'admin_id',
@@ -21,10 +21,18 @@ class DisposisiPenugasan extends Model
         'tanggal_disposisi',
         'tenggat_waktu',
         'catatan_instruksi',
+    ];
+
+    private const ATRIBUT_PELAKSANAAN = [
         'foto_bukti_sesudah',
         'catatan_perbaikan',
         'tanggal_selesai',
         'status_penugasan',
+    ];
+
+    protected $fillable = [
+        ...self::ATRIBUT_DISPOSISI,
+        ...self::ATRIBUT_PELAKSANAAN,
     ];
 
     protected function casts(): array
@@ -51,7 +59,7 @@ class DisposisiPenugasan extends Model
         return $this->belongsTo(User::class, 'petugas_id');
     }
 
-    public function hasilPerbaikan(): \Illuminate\Database\Eloquent\Relations\HasOne
+    public function hasilPerbaikan(): HasOne
     {
         return $this->hasOne(HasilPerbaikan::class, 'disposisi_id');
     }
@@ -78,34 +86,34 @@ class DisposisiPenugasan extends Model
 
     public function canBeAccepted(): bool
     {
-        return $this->status_penugasan === 'ditugaskan';
+        return $this->isDitugaskan();
     }
 
     public function canBeStarted(): bool
     {
-        return in_array($this->status_penugasan, ['ditugaskan', 'diterima'], true);
+        return $this->isDitugaskan() || $this->isDiterima();
     }
 
     public function canBeCompleted(): bool
     {
-        return in_array($this->status_penugasan, ['ditugaskan', 'diterima', 'sedang_dikerjakan', 'dalam_pengerjaan'], true);
+        return $this->canBeStarted() || $this->isSedangDikerjakan();
     }
 
     public function isOverdue(): bool
     {
-        if (! $this->tenggat_waktu) {
-            return false;
-        }
+        $deadline = $this->tenggat_waktu;
 
-        return $this->status_penugasan !== 'selesai' && $this->tenggat_waktu->isPast() && ! $this->tenggat_waktu->isToday();
+        return $deadline !== null && ! $this->isSelesai()
+            && $deadline->isPast() && ! $deadline->isToday();
     }
 
     public function sisaHari(): int
     {
-        if (! $this->tenggat_waktu) {
+        $deadline = $this->tenggat_waktu;
+        if (! $deadline) {
             return 0;
         }
 
-        return (int) now()->startOfDay()->diffInDays($this->tenggat_waktu->startOfDay(), false);
+        return (int) now()->startOfDay()->diffInDays($deadline->copy()->startOfDay(), false);
     }
 }

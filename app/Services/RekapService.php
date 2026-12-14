@@ -378,30 +378,15 @@ class RekapService
         mixed $format
     ): array {
         $period = $this->validatePeriodInput($tanggalMulai, $tanggalAkhir, true);
-        $errors = $period['errors'];
-
-        [$resolvedKategoriId, $kategoriError] = $this->validateMasterIdFilter(
-            $kategoriId,
-            KategoriInfrastruktur::class,
-            'Kategori infrastruktur'
-        );
-        if ($kategoriError !== null) {
-            $errors['kategori_id'] = $kategoriError;
-        }
-
-        [$resolvedKecamatanId, $kecamatanError] = $this->validateMasterIdFilter(
-            $kecamatanId,
-            Kecamatan::class,
-            'Kecamatan'
-        );
-        if ($kecamatanError !== null) {
-            $errors['kecamatan_id'] = $kecamatanError;
-        }
-
+        [$resolvedKategoriId, $kategoriError] = $this->validateMasterIdFilter($kategoriId, KategoriInfrastruktur::class, 'Kategori infrastruktur');
+        [$resolvedKecamatanId, $kecamatanError] = $this->validateMasterIdFilter($kecamatanId, Kecamatan::class, 'Kecamatan');
         [$resolvedFormat, $formatError] = $this->validateExportFormat($format);
-        if ($formatError !== null) {
-            $errors['format'] = $formatError;
-        }
+
+        $errors = array_replace($period['errors'], array_filter([
+            'kategori_id' => $kategoriError,
+            'kecamatan_id' => $kecamatanError,
+            'format' => $formatError,
+        ], static fn ($error) => $error !== null));
 
         return [
             'valid' => $errors === [],
@@ -442,12 +427,9 @@ class RekapService
         $kategoriId = $filters['kategori_id'] ?? null;
         $kecamatanId = $filters['kecamatan_id'] ?? null;
 
-        $queryFilters = [
-            'tanggal_mulai' => $tanggalMulai,
-            'tanggal_akhir' => $tanggalAkhir,
-            'kategori_id' => $kategoriId,
-            'kecamatan_id' => $kecamatanId,
-        ];
+        $queryFilters = \Illuminate\Support\Arr::only($filters, [
+            'tanggal_mulai', 'tanggal_akhir', 'kategori_id', 'kecamatan_id',
+        ]);
 
         $laporanList = $this->applyPreviewProjection($this->buildBaseQuery($queryFilters, $storageTimezone), self::EXPORT_COLUMNS)->get();
         $counts = $this->countStatusesFromCollection($laporanList);

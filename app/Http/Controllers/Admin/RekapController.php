@@ -92,7 +92,7 @@ class RekapController extends Controller
         $backToRekapUrl = $this->buildBackToRekapUrl($request, $routeContext->indexRouteName);
 
         if (! ctype_digit($id) || (int) $id <= 0) {
-            return $this->renderShowError($request, $routeContext, $backToRekapUrl, 404, 'Laporan tidak ditemukan.', notFound: true);
+            return $this->renderShowError($request, $routeContext, $backToRekapUrl, 404, 'Laporan tidak ditemukan.');
         }
 
         try {
@@ -100,11 +100,11 @@ class RekapController extends Controller
         } catch (\Throwable $e) {
             Log::error('Gagal memuat detail laporan rekap', ['id' => $id, 'error' => $e->getMessage()]);
 
-            return $this->renderShowError($request, $routeContext, $backToRekapUrl, 500, 'Gagal memuat detail laporan. Silakan coba lagi.', loadFailed: true);
+            return $this->renderShowError($request, $routeContext, $backToRekapUrl, 500, 'Gagal memuat detail laporan. Silakan coba lagi.');
         }
 
         if ($laporan === null) {
-            return $this->renderShowError($request, $routeContext, $backToRekapUrl, 404, 'Laporan tidak ditemukan.', notFound: true);
+            return $this->renderShowError($request, $routeContext, $backToRekapUrl, 404, 'Laporan tidak ditemukan.');
         }
 
         if ($request->expectsJson()) {
@@ -217,10 +217,12 @@ class RekapController extends Controller
             $activeFilter,
             $rekapData,
             $filterOptions,
-            activePeriodOverride: $previousPeriod,
-            formFiltersOverride: $formFilters,
-            validationErrors: $context->validationErrors,
-            loadFailed: $loadFailed
+            overrides: [
+                'activePeriod' => $previousPeriod,
+                'filters' => $formFilters,
+                'validationErrors' => $context->validationErrors,
+                'loadFailed' => $loadFailed,
+            ]
         );
 
         return response()->view('admin.rekap.index', $viewData, 422);
@@ -331,10 +333,7 @@ class RekapController extends Controller
             $activeFilter,
             rekapData: null,
             filterOptions: ['kecamatanList' => collect(), 'kategoriList' => collect()],
-            activePeriodOverride: null,
-            formFiltersOverride: $activeFilter->toFiltersArray(),
-            validationErrors: [],
-            loadFailed: true
+            overrides: ['loadFailed' => true]
         );
 
         return response()->view('admin.rekap.index', $viewData, 500);
@@ -366,9 +365,7 @@ class RekapController extends Controller
     /**
      * @param  array<string, mixed>|null  $rekapData
      * @param  array<string, mixed>  $filterOptions
-     * @param  array{tanggal_mulai: string, tanggal_akhir: string}|null  $activePeriodOverride
-     * @param  array<string, mixed>|null  $formFiltersOverride
-     * @param  array<string, string>  $validationErrors
+     * @param  array{activePeriod?: ?array, filters?: array, validationErrors?: array, loadFailed?: bool}  $overrides
      * @return array<string, mixed>
      */
     protected function buildIndexViewData(
@@ -377,18 +374,15 @@ class RekapController extends Controller
         RekapFilterInput $activeFilter,
         ?array $rekapData,
         array $filterOptions,
-        ?array $activePeriodOverride = null,
-        ?array $formFiltersOverride = null,
-        array $validationErrors = [],
-        bool $loadFailed = false,
+        array $overrides = [],
     ): array {
         $activePeriod = $rekapData !== null
-            ? ($activePeriodOverride ?? ['tanggal_mulai' => (string) $activeFilter->tanggalMulai, 'tanggal_akhir' => (string) $activeFilter->tanggalAkhir])
+            ? ($overrides['activePeriod'] ?? ['tanggal_mulai' => (string) $activeFilter->tanggalMulai, 'tanggal_akhir' => (string) $activeFilter->tanggalAkhir])
             : null;
         $exportParams = $activeFilter->toFiltersArray();
 
         return array_merge([
-            'filters' => $formFiltersOverride ?? $exportParams,
+            'filters' => $overrides['filters'] ?? $exportParams,
             'activePeriod' => $activePeriod,
             'activePeriodLabel' => $activePeriod !== null
                 ? $this->rekapService->formatActivePeriodLabel($activePeriod['tanggal_mulai'], $activePeriod['tanggal_akhir'])
@@ -399,8 +393,8 @@ class RekapController extends Controller
             'isPimpinan' => $routeContext->isPimpinan,
             'showRouteName' => $routeContext->showRouteName,
             'returnQueryParams' => $rekapData !== null ? $activeFilter->toQueryParams() : [],
-            'validationErrors' => $validationErrors,
-            'loadFailed' => $loadFailed,
+            'validationErrors' => $overrides['validationErrors'] ?? [],
+            'loadFailed' => $overrides['loadFailed'] ?? false,
             'retryUrl' => $request->fullUrl(),
         ], $routeContext->exportRoutes($exportParams), $filterOptions);
     }
@@ -411,8 +405,6 @@ class RekapController extends Controller
         string $backToRekapUrl,
         int $status,
         string $jsonMessage,
-        bool $notFound = false,
-        bool $loadFailed = false,
     ): JsonResponse|Response {
         if ($request->expectsJson()) {
             return response()->json(['message' => $jsonMessage], $status);
@@ -420,8 +412,8 @@ class RekapController extends Controller
 
         return response()->view('admin.rekap.show', [
             'laporan' => null,
-            'notFound' => $notFound,
-            'loadFailed' => $loadFailed,
+            'notFound' => $status === 404,
+            'loadFailed' => $status === 500,
             'backToRekapUrl' => $backToRekapUrl,
             'isPimpinan' => $routeContext->isPimpinan,
             'retryUrl' => $request->fullUrl(),

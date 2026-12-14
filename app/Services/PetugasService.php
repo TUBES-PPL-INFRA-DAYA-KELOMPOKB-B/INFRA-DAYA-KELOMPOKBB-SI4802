@@ -28,30 +28,20 @@ class PetugasService
         ?string $status = null,
         int $perPage = 10
     ): LengthAwarePaginator {
-        return User::query()
-            ->where('role', 'petugas')
-            ->withCount([
-                'penugasanPetugas as total_tugas',
-                'penugasanPetugas as tugas_aktif' => function ($query) {
-                    $query->where('status_penugasan', '!=', 'selesai');
-                },
-            ])
-            ->when($search, function ($query, $search) {
-                $query->where(function ($q) use ($search) {
-                    $q->where('name', 'like', "%{$search}%")
-                        ->orWhere('email', 'like', "%{$search}%");
-                });
-            })
-            ->when($status, function ($query, $status) {
-                if ($status === 'aktif') {
-                    $query->where('is_active', true);
-                } elseif ($status === 'nonaktif') {
-                    $query->where('is_active', false);
-                }
-            })
-            ->orderBy('name', 'asc')
-            ->paginate($perPage)
-            ->withQueryString();
+        $query = User::where('role', 'petugas')->withCount([
+            'penugasanPetugas as total_tugas',
+            'penugasanPetugas as tugas_aktif' => fn ($tasks) =>
+                $tasks->where('status_penugasan', '!=', 'selesai'),
+        ]);
+
+        if ($search) {
+            $query->whereAny(['name', 'email'], 'like', "%{$search}%");
+        }
+        if (in_array($status, ['aktif', 'nonaktif'], true)) {
+            $query->where('is_active', $status === 'aktif');
+        }
+
+        return $query->orderBy('name')->paginate($perPage)->withQueryString();
     }
 
     /**
@@ -67,21 +57,24 @@ class PetugasService
      */
     public function getMetrics(): array
     {
-        $totalPetugas = User::where('role', 'petugas')->count();
-        $totalAktif = User::where('role', 'petugas')->where('is_active', true)->count();
-        $totalNonaktif = User::where('role', 'petugas')->where('is_active', false)->count();
+        $counts = User::where('role', 'petugas')
+            ->selectRaw(
+                'COUNT(*) AS total,
+                 COUNT(CASE WHEN is_active = ? THEN 1 END) AS aktif,
+                 COUNT(CASE WHEN is_active = ? THEN 1 END) AS nonaktif',
+                [true, false]
+            )
+            ->first();
 
-        $totalSedangBertugas = User::where('role', 'petugas')
-            ->whereHas('penugasanPetugas', function ($q) {
-                $q->where('status_penugasan', '!=', 'selesai');
-            })
+        $bertugas = User::where('role', 'petugas')
+            ->whereHas('penugasanPetugas', fn ($q) => $q->where('status_penugasan', '!=', 'selesai'))
             ->count();
 
         return [
-            'totalPetugas' => $totalPetugas,
-            'totalAktif' => $totalAktif,
-            'totalNonaktif' => $totalNonaktif,
-            'totalSedangBertugas' => $totalSedangBertugas,
+            'totalPetugas' => (int) $counts->total,
+            'totalAktif' => (int) $counts->aktif,
+            'totalNonaktif' => (int) $counts->nonaktif,
+            'totalSedangBertugas' => $bertugas,
         ];
     }
 
@@ -110,9 +103,7 @@ class PetugasService
     {
         return DB::transaction(function () use ($data) {
             return User::create([
-                'name' => trim($data['name']),
-                'email' => strtolower(trim($data['email'])),
-                'phone' => (string) trim($data['phone']),
+                ...$this->identitasPetugas($data),
                 'password' => Hash::make($data['password']),
                 'role' => 'petugas',
                 'is_active' => true,
@@ -126,16 +117,8 @@ class PetugasService
     public function updatePetugas(User $petugas, array $data): User
     {
         return DB::transaction(function () use ($petugas, $data) {
-            $target = User::where('id', $petugas->id)
-                ->where('role', 'petugas')
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            $target->name = trim($data['name']);
-            $target->email = strtolower(trim($data['email']));
-            $target->phone = (string) trim($data['phone']);
-
-            // Password, role, dan is_active dilindungi dan tidak diubah
+            $target = $this->kunciPetugas($petugas->id);
+            $target->fill($this->identitasPetugas($data));
             $target->save();
 
             return $target;
@@ -150,13 +133,8 @@ class PetugasService
     public function toggleStatus(int $id): array
     {
         return DB::transaction(function () use ($id) {
-            $petugas = User::where('id', $id)
-                ->where('role', 'petugas')
-                ->lockForUpdate()
-                ->firstOrFail();
-
+            $petugas = $this->kunciPetugas($id);
             if ($petugas->is_active) {
-                // Nonaktivasi: periksa apakah ada tugas berjalan (status != 'selesai')
                 $blockingTasks = $petugas->penugasanPetugas()
                     ->with('laporan')
                     ->where('status_penugasan', '!=', 'selesai')
@@ -170,27 +148,35 @@ class PetugasService
                         'blocking_tasks' => $blockingTasks,
                     ];
                 }
-
-                $petugas->is_active = false;
-                $petugas->save();
-
-                return [
-                    'success' => true,
-                    'message' => "Petugas {$petugas->name} berhasil dinonaktifkan.",
-                    'status' => 'nonaktif',
-                ];
-            } else {
-                // Aktivasi kembali: pulihkan status aktif dengan ID akun yang sama
-                $petugas->is_active = true;
-                $petugas->save();
-
-                return [
-                    'success' => true,
-                    'message' => "Petugas {$petugas->name} berhasil diaktifkan kembali.",
-                    'status' => 'aktif',
-                ];
             }
+
+            $aktif = ! $petugas->is_active;
+            $petugas->is_active = $aktif;
+            $petugas->save();
+            $aksi = $aktif ? 'diaktifkan kembali' : 'dinonaktifkan';
+
+            return [
+                'success' => true,
+                'message' => "Petugas {$petugas->name} berhasil {$aksi}.",
+                'status' => $aktif ? 'aktif' : 'nonaktif',
+            ];
         });
+    }
+
+    private function kunciPetugas(int $id): User
+    {
+        return User::where('role', 'petugas')->lockForUpdate()->findOrFail($id);
+    }
+
+    private function identitasPetugas(array $data): array
+    {
+        ['name' => $name, 'email' => $email, 'phone' => $phone] = $data;
+
+        return [
+            'name' => trim($name),
+            'email' => strtolower(trim($email)),
+            'phone' => trim($phone),
+        ];
     }
 
     // ==========================================
