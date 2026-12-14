@@ -2,10 +2,17 @@
 
 namespace App\Data;
 
-use Illuminate\Http\Request;
-
-class UserLogFilter
+class UserLogFilter extends BaseFilterData
 {
+    protected const DEFAULT_PER_PAGE = 15;
+
+    protected const QUERY_MAP = [
+        'action' => 'action',
+        'startDate' => 'start_date',
+        'endDate' => 'end_date',
+        'search' => 'search',
+    ];
+
     public readonly ?string $action;
 
     public readonly ?int $userId;
@@ -21,11 +28,11 @@ class UserLogFilter
     public function __construct(array $filters = [])
     {
         $this->action = $filters['action'] ?? null;
-        $this->userId = isset($filters['userId']) ? (int) $filters['userId'] : null;
+        $this->userId = self::optionalInt($filters, 'userId');
         $this->startDate = $filters['startDate'] ?? null;
         $this->endDate = $filters['endDate'] ?? null;
         $this->search = $filters['search'] ?? null;
-        $this->perPage = (int) ($filters['perPage'] ?? 15);
+        $this->perPage = (int) ($filters['perPage'] ?? self::DEFAULT_PER_PAGE);
     }
 
     public static function fromArray(array $filters = []): self
@@ -33,14 +40,13 @@ class UserLogFilter
         return new self($filters);
     }
 
-    public static function fromRequest(Request $request, int $perPage = 15): self
+    public function toViewData(): array
     {
-        return new self([
-            'action' => $request->query('action'),
-            'startDate' => $request->query('start_date'),
-            'endDate' => $request->query('end_date'),
-            'search' => $request->query('search'),
-            'perPage' => $perPage,
-        ]);
+        return [
+            'action' => $this->action,
+            'startDate' => $this->startDate,
+            'endDate' => $this->endDate,
+            'search' => $this->search,
+        ];
     }
 }

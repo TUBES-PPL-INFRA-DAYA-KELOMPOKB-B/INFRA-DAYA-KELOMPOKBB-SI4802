@@ -7,8 +7,8 @@ use App\Data\PersetujuanLaporanData;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\VerifikasiRequest;
 use App\Models\KategoriInfrastruktur;
-use App\Services\LaporanService;
 use App\Services\TimelineService;
+use App\Services\VerifikasiLaporanService;
 use App\Services\WilayahService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
@@ -19,7 +19,7 @@ use Illuminate\View\View;
 class VerifikasiController extends Controller
 {
     public function __construct(
-        protected LaporanService $laporanService,
+        protected VerifikasiLaporanService $verifikasiService,
         protected WilayahService $wilayahService,
         protected TimelineService $timelineService,
     ) {}
@@ -48,8 +48,8 @@ class VerifikasiController extends Controller
         try {
             $this->guardSimulatedDbError($request);
 
-            $laporanList = $this->laporanService->getPaginatedLaporanAdmin(
-                LaporanAdminFilter::fromRequest($request)
+            $laporanList = $this->verifikasiService->getPaginatedLaporanAdmin(
+                LaporanAdminFilter::fromRequest($request)->toArray()
             );
 
             $kategoriList = KategoriInfrastruktur::orderBy('nama_kategori')->get();
@@ -81,7 +81,7 @@ class VerifikasiController extends Controller
      */
     public function show(int $id): View
     {
-        $laporan = $this->laporanService->findLaporan($id);
+        $laporan = $this->verifikasiService->findLaporan($id);
         $timeline = $this->timelineService->buildTimeline($laporan);
 
         return view('admin.verifikasi.show', compact('laporan', 'timeline'));
@@ -95,13 +95,16 @@ class VerifikasiController extends Controller
         return $this->executeVerifikasiAction(
             $request,
             function () use ($request, $id): RedirectResponse {
-                $laporan = $this->laporanService->setujuiLaporan(
+                $approval = PersetujuanLaporanData::from([
+                    'prioritas' => $request->validated('prioritas'),
+                    'catatan' => $request->validated('catatan_verifikator'),
+                ]);
+
+                $laporan = $this->verifikasiService->setujuiLaporan(
                     $id,
                     auth()->id(),
-                    PersetujuanLaporanData::from([
-                        'prioritas' => $request->validated('prioritas'),
-                        'catatan' => $request->validated('catatan_verifikator'),
-                    ])
+                    $approval->prioritas,
+                    $approval->catatan
                 );
 
                 return redirect()
@@ -120,7 +123,7 @@ class VerifikasiController extends Controller
         return $this->executeVerifikasiAction(
             $request,
             function () use ($request, $id): RedirectResponse {
-                $laporan = $this->laporanService->tolakLaporan(
+                $laporan = $this->verifikasiService->tolakLaporan(
                     $id,
                     auth()->id(),
                     $request->validated('alasan_penolakan')
@@ -142,7 +145,7 @@ class VerifikasiController extends Controller
         return $this->executeVerifikasiAction(
             $request,
             function () use ($request, $id): RedirectResponse {
-                $laporan = $this->laporanService->updatePrioritasLaporan(
+                $laporan = $this->verifikasiService->updatePrioritasLaporan(
                     $id,
                     auth()->id(),
                     $request->validated('prioritas')
