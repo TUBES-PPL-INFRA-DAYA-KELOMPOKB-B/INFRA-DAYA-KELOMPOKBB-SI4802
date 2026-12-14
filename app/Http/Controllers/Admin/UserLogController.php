@@ -10,6 +10,18 @@ use Illuminate\View\View;
 
 class UserLogController extends Controller
 {
+    private const ACTION_LABELS = [
+        'user_created' => 'Pembuatan Akun',
+        'user_updated' => 'Pembaruan Data Akun',
+        'role_changed' => 'Perubahan Role',
+        'password_changed' => 'Perubahan Password',
+        'account_activated' => 'Aktivasi Akun',
+        'account_deactivated' => 'Nonaktivasi Akun',
+        'user_deleted' => 'Penghapusan Akun',
+        'login_success' => 'Login Berhasil',
+        'login_failed' => 'Login Gagal',
+    ];
+
     public function __construct(
         protected UserLogService $logService
     ) {}
@@ -20,28 +32,12 @@ class UserLogController extends Controller
      */
     public function index(Request $request): View
     {
-        $action = $request->query('action');
-        $startDate = $request->query('start_date');
-        $endDate = $request->query('end_date');
-        $search = $request->query('search');
+        $filter = UserLogFilter::fromRequest($request);
 
-        $logs = $this->logService->getPaginatedLogs(
-            UserLogFilter::fromRequest($request, perPage: 15)
-        );
-
-        $actions = [
-            'user_created' => 'Pembuatan Akun',
-            'user_updated' => 'Pembaruan Data Akun',
-            'role_changed' => 'Perubahan Role',
-            'password_changed' => 'Perubahan Password',
-            'account_activated' => 'Aktivasi Akun',
-            'account_deactivated' => 'Nonaktivasi Akun',
-            'user_deleted' => 'Penghapusan Akun',
-            'login_success' => 'Login Berhasil',
-            'login_failed' => 'Login Gagal',
-        ];
-
-        return view('admin.user-logs.index', compact('logs', 'actions', 'action', 'startDate', 'endDate', 'search'));
+        return view('admin.user-logs.index', [
+            'logs' => $this->logService->getPaginatedLogs($filter),
+            'actions' => self::ACTION_LABELS,
+            ...$filter->toViewData(),
+        ]);
     }
 }
-

@@ -13,7 +13,7 @@ class LaporanPolicy
      */
     public function view(User $user, LaporanKerusakan $laporan): bool
     {
-        if ($user->isAdmin() || $user->isPetugas() || $user->isPimpinan()) {
+        if (! $user->isWarga()) {
             return true;
         }
 

@@ -20,17 +20,21 @@ class UserService
      */
     public function getPaginatedUsers(?string $search = null, ?string $role = null, int $perPage = 10): LengthAwarePaginator
     {
-        return User::query()
-            ->when($search, function ($query, $search) {
-                $query->where(function ($q) use ($search) {
-                    $q->where('name', 'like', "%{$search}%")
-                        ->orWhere('email', 'like', "%{$search}%")
-                        ->orWhere('phone', 'like', "%{$search}%");
-                });
-            })
-            ->when($role, function ($query, $role) {
-                $query->where('role', $role);
-            })
+        $query = User::query();
+
+        if ($search) {
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%")
+                    ->orWhere('phone', 'like', "%{$search}%");
+            });
+        }
+
+        if ($role) {
+            $query->where('role', $role);
+        }
+
+        return $query
             ->orderBy('name')
             ->paginate($perPage)
             ->withQueryString();
@@ -54,7 +58,7 @@ class UserService
             $this->logService->log(UserLogData::from([
                 'action' => 'user_created',
                 'targetUserId' => $user->id,
-                'newValue' => $user->auditSnapshot(),
+                'newValue' => $user->only(['name', 'email', 'phone', 'role', 'is_active']),
             ]));
 
             return $user;
@@ -65,16 +69,20 @@ class UserService
     {
         return DB::transaction(function () use ($id, $data, $avatarFile) {
             $user = User::findOrFail($id);
-            $oldData = $user->auditSnapshot();
+            $oldData = $user->only(['name', 'email', 'phone', 'role', 'is_active']);
 
             $this->validateUserUpdateRules($user, $data);
 
             $passwordChanged = ! empty($data['password']);
-            $payload = $this->prepareUpdatePayload($user, $data, $avatarFile, $passwordChanged);
+            $payload = $this->prepareUpdatePayload($user, $data, $avatarFile);
 
             $user->update($payload);
 
-            $this->recordUpdateLogs($user, $oldData, $user->auditSnapshot(), $passwordChanged);
+            $this->recordUpdateLogs($user, [
+                'old' => $oldData,
+                'new' => $user->only(['name', 'email', 'phone', 'role', 'is_active']),
+                'passwordChanged' => $passwordChanged,
+            ]);
 
             return $user;
         });
@@ -88,7 +96,7 @@ class UserService
     {
         return DB::transaction(function () use ($id, $newRole) {
             $user = User::findOrFail($id);
-            $user->ensureCanChangeRole($newRole, auth()->id());
+            $this->ensureCanChangeRole($user, $newRole);
 
             $oldRole = $user->role;
             $user->update(['role' => $newRole]);
@@ -112,12 +120,12 @@ class UserService
     {
         return DB::transaction(function () use ($id, $reason) {
             $user = User::findOrFail($id);
-            $user->ensureCanDeactivate(
-                auth()->id(),
+            $this->ensureCanDeactivate(
+                $user,
                 'Anda tidak dapat menonaktifkan akun Anda sendiri saat sedang masuk.'
             );
 
-            $oldStatus = $user->toggleActivation();
+            $oldStatus = $this->toggleActivation($user);
             $newStatus = ! $oldStatus;
 
             // [PBI-06 / AC 6.2] Catat aktivitas aktivasi atau nonaktivasi ke log audit
@@ -142,9 +150,11 @@ class UserService
     {
         return DB::transaction(function () use ($id) {
             $user = User::findOrFail($id);
-            $user->ensureDeletable();
+            if ($user->hasRelatedData()) {
+                throw new \DomainException('Pengguna tidak dapat dihapus karena memiliki riwayat transaksi laporan atau penugasan terkait dan hanya dapat dinonaktifkan.');
+            }
 
-            $userData = $user->deletionSnapshot();
+            $userData = ['id' => $user->id, ...$user->only(['name', 'email', 'role'])];
             $this->deleteAvatarIfPresent($user);
 
             // [PBI-06 / AC 6.3] Catat log penghapusan sebelum record user dihapus (FK ON DELETE SET NULL)
@@ -160,25 +170,59 @@ class UserService
 
     protected function validateUserUpdateRules(User $user, array $data): void
     {
-        $actorId = auth()->id();
-
         if (isset($data['role'])) {
-            $user->ensureCanChangeRole($data['role'], $actorId);
+            $this->ensureCanChangeRole($user, $data['role']);
         }
 
         if (isset($data['is_active']) && ! (bool) $data['is_active']) {
-            $user->ensureCanDeactivate($actorId, 'Anda tidak dapat menonaktifkan akun Anda sendiri.');
+            $this->ensureCanDeactivate($user, 'Anda tidak dapat menonaktifkan akun Anda sendiri.');
         }
     }
 
-    protected function prepareUpdatePayload(User $user, array $data, ?UploadedFile $avatarFile, bool $passwordChanged): array
+    protected function ensureCanChangeRole(User $user, string $newRole): void
+    {
+        if ($newRole === $user->role) {
+            return;
+        }
+
+        if (auth()->id() === $user->id) {
+            throw new \DomainException('Anda tidak dapat mengubah role akun Anda sendiri.');
+        }
+
+        if ($user->isLastActiveAdmin() && $newRole !== 'admin') {
+            throw new \DomainException('Tidak dapat menurunkan role Admin aktif terakhir. Sistem harus memiliki setidaknya satu Admin yang aktif.');
+        }
+    }
+
+    protected function ensureCanDeactivate(User $user, string $selfMessage): void
+    {
+        if (auth()->id() === $user->id) {
+            throw new \DomainException($selfMessage);
+        }
+
+        if ($user->is_active && $user->isLastActiveAdmin()) {
+            throw new \DomainException('Tidak dapat menonaktifkan Admin aktif terakhir. Sistem harus memiliki setidaknya satu Admin yang aktif.');
+        }
+    }
+
+    protected function toggleActivation(User $user): bool
+    {
+        $oldStatus = $user->is_active;
+        $user->is_active = ! $oldStatus;
+        $user->deactivated_at = $user->is_active ? null : now();
+        $user->save();
+
+        return $oldStatus;
+    }
+
+    protected function prepareUpdatePayload(User $user, array $data, ?UploadedFile $avatarFile = null): array
     {
         if ($avatarFile) {
             $this->deleteAvatarIfPresent($user);
             $data['avatar'] = $this->uploadAvatar($avatarFile);
         }
 
-        if (! $passwordChanged) {
+        if (empty($data['password'])) {
             unset($data['password']);
         }
 
@@ -189,8 +233,11 @@ class UserService
         return $data;
     }
 
-    protected function recordUpdateLogs(User $user, array $oldData, array $newData, bool $passwordChanged): void
+    protected function recordUpdateLogs(User $user, array $auditContext): void
     {
+        $oldData = $auditContext['old'];
+        $newData = $auditContext['new'];
+
         $this->logService->log(UserLogData::from([
             'action' => 'user_updated',
             'targetUserId' => $user->id,
@@ -198,7 +245,7 @@ class UserService
             'newValue' => $newData,
         ]));
 
-        if ($passwordChanged) {
+        if (! empty($auditContext['passwordChanged'])) {
             $this->logService->log(UserLogData::from([
                 'action' => 'password_changed',
                 'targetUserId' => $user->id,

@@ -25,14 +25,11 @@ class UserLog extends Model
         'created_at',
     ];
 
-    protected function casts(): array
-    {
-        return [
-            'old_value' => 'array',
-            'new_value' => 'array',
-            'created_at' => 'datetime',
-        ];
-    }
+    protected $casts = [
+        'old_value' => 'array',
+        'new_value' => 'array',
+        'created_at' => 'datetime',
+    ];
 
     public function actor(): BelongsTo
     {
@@ -44,4 +41,3 @@ class UserLog extends Model
         return $this->belongsTo(User::class, 'target_user_id');
     }
 }
-

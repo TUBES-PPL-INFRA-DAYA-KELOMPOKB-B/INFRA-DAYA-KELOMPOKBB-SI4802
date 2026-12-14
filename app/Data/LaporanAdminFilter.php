@@ -2,10 +2,19 @@
 
 namespace App\Data;
 
-use Illuminate\Http\Request;
-
-class LaporanAdminFilter
+class LaporanAdminFilter extends BaseFilterData
 {
+    protected const DEFAULT_PER_PAGE = 10;
+
+    protected const QUERY_MAP = [
+        'search' => 'search',
+        'status' => 'status',
+        'kategoriId' => 'kategori_id',
+        'kecamatanId' => 'kecamatan_id',
+        'tanggalMulai' => 'tanggal_mulai',
+        'tanggalAkhir' => 'tanggal_akhir',
+    ];
+
     public readonly ?string $search;
 
     public readonly ?string $status;
@@ -24,11 +33,11 @@ class LaporanAdminFilter
     {
         $this->search = $filters['search'] ?? null;
         $this->status = $filters['status'] ?? null;
-        $this->kategoriId = isset($filters['kategoriId']) && $filters['kategoriId'] !== '' ? (int) $filters['kategoriId'] : null;
-        $this->kecamatanId = isset($filters['kecamatanId']) && $filters['kecamatanId'] !== '' ? (int) $filters['kecamatanId'] : null;
+        $this->kategoriId = self::optionalInt($filters, 'kategoriId');
+        $this->kecamatanId = self::optionalInt($filters, 'kecamatanId');
         $this->tanggalMulai = $filters['tanggalMulai'] ?? null;
         $this->tanggalAkhir = $filters['tanggalAkhir'] ?? null;
-        $this->perPage = (int) ($filters['perPage'] ?? 10);
+        $this->perPage = (int) ($filters['perPage'] ?? self::DEFAULT_PER_PAGE);
     }
 
     public static function fromArray(array $filters = []): self
@@ -36,16 +45,15 @@ class LaporanAdminFilter
         return new self($filters);
     }
 
-    public static function fromRequest(Request $request, int $perPage = 10): self
+    public function toArray(): array
     {
-        return new self([
-            'search' => $request->query('search'),
-            'status' => $request->query('status'),
-            'kategoriId' => $request->query('kategori_id'),
-            'kecamatanId' => $request->query('kecamatan_id'),
-            'tanggalMulai' => $request->query('tanggal_mulai'),
-            'tanggalAkhir' => $request->query('tanggal_akhir'),
-            'perPage' => $perPage,
-        ]);
+        return [
+            'search' => $this->search,
+            'status' => $this->status,
+            'kategori_id' => $this->kategoriId,
+            'kecamatan_id' => $this->kecamatanId,
+            'tanggal_mulai' => $this->tanggalMulai,
+            'tanggal_akhir' => $this->tanggalAkhir,
+        ];
     }
 }
