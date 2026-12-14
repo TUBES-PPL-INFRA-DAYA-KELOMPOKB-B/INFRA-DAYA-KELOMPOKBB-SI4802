@@ -45,6 +45,28 @@ class LaporanController extends Controller
         }
     }
 
+    /**
+     * Gunakan ID warga yang sedang login, atau akun sistem Warga Anonim untuk pelapor tanpa login.
+     */
+    private function resolveWargaId(): int
+    {
+        if (auth()->check()) {
+            return (int) auth()->id();
+        }
+
+        $anonim = User::firstOrCreate(
+            ['email' => 'anonim@infradaya.bandung.go.id'],
+            [
+                'name' => 'Warga Anonim',
+                'password' => Hash::make(Str::random(32)),
+                'role' => 'warga',
+                'is_active' => true,
+            ]
+        );
+
+        return (int) $anonim->id;
+    }
+
     public function pilihWilayah(Request $request, WilayahService $wilayahService): View
     {
         $this->ensureGuestOrWarga();
