@@ -15,7 +15,10 @@ class UmpanBalik extends Model
     protected $fillable = [
         'laporan_id',
         'warga_id',
+        'skor_rating',
+        'ulasan',
         'rating',
+        'ulasan',
         'komentar',
         'kecepatan_penanganan',
         'kualitas_perbaikan',
@@ -25,11 +28,29 @@ class UmpanBalik extends Model
     protected function casts(): array
     {
         return [
+            'skor_rating' => 'integer',
             'rating' => 'integer',
             'kecepatan_penanganan' => 'integer',
             'kualitas_perbaikan' => 'integer',
             'is_tampil_publik' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (UmpanBalik $model) {
+            if ($model->skor_rating !== null && $model->rating === null) {
+                $model->rating = $model->skor_rating;
+            } elseif ($model->rating !== null && $model->skor_rating === null) {
+                $model->skor_rating = $model->rating;
+            }
+
+            if ($model->ulasan !== null && $model->komentar === null) {
+                $model->komentar = $model->ulasan;
+            } elseif ($model->komentar !== null && $model->ulasan === null) {
+                $model->ulasan = $model->komentar;
+            }
+        });
     }
 
     public function laporan(): BelongsTo
@@ -40,5 +61,10 @@ class UmpanBalik extends Model
     public function warga(): BelongsTo
     {
         return $this->belongsTo(User::class, 'warga_id');
+    }
+
+    public function getUlasanTextAttribute(): ?string
+    {
+        return $this->ulasan ?? $this->komentar;
     }
 }

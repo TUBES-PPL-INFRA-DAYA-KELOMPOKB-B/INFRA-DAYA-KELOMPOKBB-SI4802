@@ -2,12 +2,15 @@
 
 namespace App\Http\Requests\Warga;
 
+use App\Http\Requests\Concerns\SanitizesInput;
 use App\Models\Kelurahan;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
 class LaporanKerusakanRequest extends FormRequest
 {
+    use SanitizesInput;
+
     public function authorize(): bool
     {
         if ($this->isMethod('PUT') || $this->isMethod('PATCH')) {
@@ -22,39 +25,7 @@ class LaporanKerusakanRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
-        if ($this->has('judul')) {
-            $this->merge([
-                'judul' => $this->sanitizeInput($this->input('judul')),
-            ]);
-        }
-
-        if ($this->has('deskripsi_kondisi')) {
-            $this->merge([
-                'deskripsi_kondisi' => $this->sanitizeInput($this->input('deskripsi_kondisi')),
-            ]);
-        }
-
-        if ($this->has('patokan_lokasi')) {
-            $this->merge([
-                'patokan_lokasi' => $this->sanitizeInput($this->input('patokan_lokasi')),
-            ]);
-        }
-    }
-
-    private function sanitizeInput(?string $value): string
-    {
-        if ($value === null) {
-            return '';
-        }
-
-        // Hapus elemen script & style beserta isinya
-        $clean = preg_replace('#<script\b[^>]*>(.*?)<\/script>#is', '', $value);
-        $clean = preg_replace('#<style\b[^>]*>(.*?)<\/style>#is', '', $clean);
-
-        // Hapus seluruh tag HTML lainnya
-        $clean = strip_tags($clean);
-
-        return trim($clean);
+        $this->sanitizeFields(['judul', 'deskripsi_kondisi', 'patokan_lokasi'], onlyIfPresent: true);
     }
 
     public function rules(): array

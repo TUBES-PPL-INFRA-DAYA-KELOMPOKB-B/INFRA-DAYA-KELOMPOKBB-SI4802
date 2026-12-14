@@ -34,7 +34,12 @@ class PBI28_NotifikasiStatusLaporanDuskTest extends DuskTestCase
         return compact('kecamatan', 'kelurahan', 'kategori', 'warga');
     }
 
-    public function test_pbi28_01_halaman_notifikasi_tampil_dengan_indikator_belum_dibaca_dan_klik_menuju_detail(): void
+    /**
+     * TC28-02, TC28-03, TC28-04:
+     * W1 melihat badge lonceng "1", klik lonceng membuka dropdown notifikasi,
+     * klik item NOTIF_UNREAD -> read_at terisi, badge hilang, dan redirect ke detail LAP1.
+     */
+    public function test_tc28_02_03_04_badge_lonceng_dropdown_dan_klik_notifikasi_ke_detail(): void
     {
         $data = $this->getSetupData();
         $warga = $data['warga'];
@@ -46,7 +51,7 @@ class PBI28_NotifikasiStatusLaporanDuskTest extends DuskTestCase
             'warga_id' => $warga->id,
             'kelurahan_id' => $data['kelurahan']->id,
             'kategori_id' => $data['kategori']->id,
-            'judul' => 'Uji Notifikasi Dusk PBI-28',
+            'judul' => 'Uji Notifikasi Navbar & Dropdown TC28',
             'deskripsi_kondisi' => 'Jalan berlubang perlu perbaikan segera.',
             'latitude' => -6.8854,
             'longitude' => 107.6136,
@@ -55,33 +60,32 @@ class PBI28_NotifikasiStatusLaporanDuskTest extends DuskTestCase
             'prioritas' => 'tinggi',
         ]);
 
-        // Memicu notifikasi otomatis melalui observer
         $laporan->update(['status' => 'diproses']);
         $notif = Notifikasi::where('user_id', $warga->id)->latest('id')->firstOrFail();
 
         $this->browse(function (Browser $browser) use ($warga, $laporan, $notif) {
             $browser->loginAs($warga)
-                ->step('PBI28-01: Membuka halaman Notifikasi status laporan Portal Warga')
-                ->visit(route('warga.notifikasi.index'))
-                ->waitFor('@kotak-notifikasi', 5)
-                ->assertSee('Notifikasi status laporan')
-                ->assertSee('Kotak notifikasi')
-                ->assertSee('Pengaturan')
-                ->assertSeeIn('@unread-count', '1')
-                ->assertSee('Belum dibaca')
+                ->visit(route('warga.laporan.saya'))
+                ->waitFor('@notif-bell', 5)
+                ->assertSeeIn('@notif-badge', '1')
+                ->click('@notif-bell')
+                ->waitFor('@notif-dropdown', 5)
                 ->assertSee('Laporan diverifikasi')
                 ->assertSee($laporan->nomor_tiket)
-                ->step('Mengklik item notifikasi untuk menandai dibaca & membuka detail tiket')
-                ->click("@notif-item-{$notif->id}")
+                ->click("@dropdown-notif-{$notif->id}")
                 ->waitForLocation("/warga/laporan/{$laporan->id}", 10)
                 ->assertSee($laporan->nomor_tiket)
-                ->success('PBI28-01 SELESAI: Notifikasi ditandai dibaca & diarahkan ke detail laporan!');
+                ->assertMissing('@notif-badge');
         });
 
         $this->assertNotNull($notif->fresh()->read_at);
     }
 
-    public function test_pbi28_02_tombol_tandai_semua_dibaca_dan_empty_state(): void
+    /**
+     * TC28-05: W1 memiliki 3 NOTIF_UNREAD -> klik "Tandai Semua Dibaca" -> badge counter menjadi 0.
+     * TC28-06: W1 tanpa notifikasi -> klik ikon lonceng -> tampil "Belum ada pemberitahuan".
+     */
+    public function test_tc28_05_dan_tc28_06_tandai_semua_dibaca_dan_empty_state_dropdown(): void
     {
         $data = $this->getSetupData();
         $warga = $data['warga'];
@@ -93,7 +97,7 @@ class PBI28_NotifikasiStatusLaporanDuskTest extends DuskTestCase
             'warga_id' => $warga->id,
             'kelurahan_id' => $data['kelurahan']->id,
             'kategori_id' => $data['kategori']->id,
-            'judul' => 'Uji Tandai Semua Dibaca PBI-28',
+            'judul' => 'Uji 3 Notifikasi Unread TC28-05',
             'deskripsi_kondisi' => 'Lampu PJU padam di jalan utama.',
             'latitude' => -6.8854,
             'longitude' => 107.6136,
@@ -102,33 +106,35 @@ class PBI28_NotifikasiStatusLaporanDuskTest extends DuskTestCase
             'prioritas' => 'sedang',
         ]);
 
-        $laporan->update(['status' => 'diproses']);
-        $laporan->update(['status' => 'selesai', 'selesai_at' => now()]);
+        for ($i = 1; $i <= 3; $i++) {
+            Notifikasi::create([
+                'user_id' => $warga->id,
+                'laporan_id' => $laporan->id,
+                'nomor_tiket' => $laporan->nomor_tiket,
+                'judul' => "Notifikasi #{$i}",
+                'pesan' => "Pembaruan progres #{$i} untuk {$laporan->nomor_tiket}",
+                'status_laporan' => 'diproses',
+                'read_at' => null,
+            ]);
+        }
 
         $this->browse(function (Browser $browser) use ($warga) {
+            // TC28-05: 3 unread -> klik Tandai Semua Dibaca -> counter 0
             $browser->loginAs($warga)
-                ->step('PBI28-02: Membuka halaman Notifikasi dengan 2 item belum dibaca')
-                ->visit(route('warga.notifikasi.index'))
-                ->waitFor('@btn-mark-all-read', 5)
-                ->assertSeeIn('@unread-count', '2')
-                ->step('Menekan tombol "Tandai semua dibaca" pada panel Pengaturan')
-                ->click('@btn-mark-all-read')
+                ->visit(route('warga.laporan.saya'))
+                ->waitFor('@notif-bell', 5)
+                ->assertSeeIn('@notif-badge', '3')
+                ->click('@notif-bell')
+                ->waitFor('@dropdown-mark-all-read', 5)
+                ->click('@dropdown-mark-all-read')
                 ->waitForText('Semua notifikasi telah ditandai sebagai dibaca', 10)
                 ->assertSeeIn('@unread-count', '0')
-                ->assertSee('Sudah dibaca')
-                ->success('PBI28-02 SELESAI: Seluruh notifikasi berhasil ditandai dibaca (0 belum dibaca)!');
-        });
+                ->assertMissing('@notif-badge');
 
-        // Verifikasi empty state pada akun warga baru tanpa notifikasi
-        $wargaBaru = User::factory()->create(['role' => 'warga']);
-        $this->browse(function (Browser $browser) use ($wargaBaru) {
-            $browser->loginAs($wargaBaru)
-                ->step('PBI28-03: Verifikasi tampilan empty state untuk warga tanpa notifikasi')
-                ->visit(route('warga.notifikasi.index'))
-                ->waitFor('@empty-notifikasi', 5)
-                ->assertSee('Belum ada notifikasi')
-                ->success('PBI28-03 SELESAI: Tampilan empty state tampil jelas dan informatif!');
+            // TC28-06: Klik ikon lonceng saat tidak ada notifikasi unread -> "Belum ada pemberitahuan"
+            $browser->click('@notif-bell')
+                ->waitFor('@dropdown-empty', 5)
+                ->assertSeeIn('@dropdown-empty', 'Belum ada pemberitahuan');
         });
     }
 }
-

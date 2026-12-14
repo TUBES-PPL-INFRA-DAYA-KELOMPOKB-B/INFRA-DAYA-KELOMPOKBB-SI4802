@@ -8,8 +8,10 @@ use App\Models\KategoriInfrastruktur;
 use App\Services\LaporanService;
 use App\Services\TimelineService;
 use App\Services\WilayahService;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\View\View;
 
 class VerifikasiController extends Controller
@@ -42,24 +44,22 @@ class VerifikasiController extends Controller
         $tanggalAkhir = $request->query('tanggal_akhir');
 
         try {
-            if (app()->environment('local', 'testing') && $request->boolean('simulate_db_error')) {
-                throw new \Illuminate\Database\QueryException('sqlite', 'SIMULATED ERROR', [], new \Exception('Database connection lost'));
-            }
+            $this->guardSimulatedDbError($request);
 
-            $laporanList = $this->laporanService->getPaginatedLaporanAdmin(
-                $search,
-                $status,
-                $kategoriId ? (int) $kategoriId : null,
-                $kecamatanId ? (int) $kecamatanId : null,
-                $tanggalMulai,
-                $tanggalAkhir
-            );
+            $laporanList = $this->laporanService->getPaginatedLaporanAdmin([
+                'search' => $search,
+                'status' => $status,
+                'kategori_id' => $kategoriId ? (int) $kategoriId : null,
+                'kecamatan_id' => $kecamatanId ? (int) $kecamatanId : null,
+                'tanggal_mulai' => $tanggalMulai,
+                'tanggal_akhir' => $tanggalAkhir,
+            ]);
 
             $kategoriList = KategoriInfrastruktur::orderBy('nama_kategori')->get();
             $kecamatanList = $this->wilayahService->getAllKecamatan();
             $databaseError = null;
         } catch (\Throwable $e) {
-            $laporanList = new \Illuminate\Pagination\LengthAwarePaginator([], 0, 10);
+            $laporanList = new LengthAwarePaginator([], 0, 10);
             $kategoriList = collect();
             $kecamatanList = collect();
             $databaseError = 'Kegagalan pemuatan data dari database. Silakan coba beberapa saat lagi.';
@@ -95,26 +95,22 @@ class VerifikasiController extends Controller
      */
     public function setujui(VerifikasiRequest $request, int $id): RedirectResponse
     {
-        try {
-            if (app()->environment('local', 'testing') && $request->boolean('simulate_db_error')) {
-                throw new \Illuminate\Database\QueryException('sqlite', 'SIMULATED ERROR', [], new \Exception('Database connection lost'));
-            }
+        return $this->executeVerifikasiAction(
+            $request,
+            function () use ($request, $id): RedirectResponse {
+                $laporan = $this->laporanService->setujuiLaporan(
+                    $id,
+                    auth()->id(),
+                    $request->validated('prioritas'),
+                    $request->validated('catatan_verifikator')
+                );
 
-            $laporan = $this->laporanService->setujuiLaporan(
-                $id,
-                auth()->id(),
-                $request->validated('prioritas'),
-                $request->validated('catatan_verifikator')
-            );
-
-            return redirect()
-                ->route('admin.verifikasi.show', $id)
-                ->with('success', "Laporan {$laporan->nomor_tiket} berhasil disetujui dan dialihkan ke status Diproses.");
-        } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
-        } catch (\Throwable $e) {
-            return back()->with('error', 'Gagal memproses verifikasi: Gangguan koneksi database.');
-        }
+                return redirect()
+                    ->route('admin.verifikasi.show', $id)
+                    ->with('success', "Laporan {$laporan->nomor_tiket} berhasil disetujui dan dialihkan ke status Diproses.");
+            },
+            'Gagal memproses verifikasi: Gangguan koneksi database.'
+        );
     }
 
     /**
@@ -122,25 +118,21 @@ class VerifikasiController extends Controller
      */
     public function tolak(VerifikasiRequest $request, int $id): RedirectResponse
     {
-        try {
-            if (app()->environment('local', 'testing') && $request->boolean('simulate_db_error')) {
-                throw new \Illuminate\Database\QueryException('sqlite', 'SIMULATED ERROR', [], new \Exception('Database connection lost'));
-            }
+        return $this->executeVerifikasiAction(
+            $request,
+            function () use ($request, $id): RedirectResponse {
+                $laporan = $this->laporanService->tolakLaporan(
+                    $id,
+                    auth()->id(),
+                    $request->validated('alasan_penolakan')
+                );
 
-            $laporan = $this->laporanService->tolakLaporan(
-                $id,
-                auth()->id(),
-                $request->validated('alasan_penolakan')
-            );
-
-            return redirect()
-                ->route('admin.verifikasi.index')
-                ->with('success', "Laporan {$laporan->nomor_tiket} berhasil ditolak dengan alasan yang telah dicatat.");
-        } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
-        } catch (\Throwable $e) {
-            return back()->with('error', 'Gagal memproses verifikasi: Gangguan koneksi database.');
-        }
+                return redirect()
+                    ->route('admin.verifikasi.index')
+                    ->with('success', "Laporan {$laporan->nomor_tiket} berhasil ditolak dengan alasan yang telah dicatat.");
+            },
+            'Gagal memproses verifikasi: Gangguan koneksi database.'
+        );
     }
 
     /**
@@ -148,24 +140,40 @@ class VerifikasiController extends Controller
      */
     public function updatePrioritas(VerifikasiRequest $request, int $id): RedirectResponse
     {
+        return $this->executeVerifikasiAction(
+            $request,
+            function () use ($request, $id): RedirectResponse {
+                $laporan = $this->laporanService->updatePrioritasLaporan(
+                    $id,
+                    auth()->id(),
+                    $request->validated('prioritas')
+                );
+
+                return redirect()
+                    ->route('admin.verifikasi.show', $id)
+                    ->with('success', "Tingkat prioritas laporan {$laporan->nomor_tiket} berhasil diperbarui menjadi ".ucfirst($laporan->prioritas).'.');
+            },
+            'Gagal memperbarui prioritas: Gangguan koneksi database.'
+        );
+    }
+
+    private function executeVerifikasiAction(Request $request, callable $action, string $dbErrorMessage): RedirectResponse
+    {
         try {
-            if (app()->environment('local', 'testing') && $request->boolean('simulate_db_error')) {
-                throw new \Illuminate\Database\QueryException('sqlite', 'SIMULATED ERROR', [], new \Exception('Database connection lost'));
-            }
+            $this->guardSimulatedDbError($request);
 
-            $laporan = $this->laporanService->updatePrioritasLaporan(
-                $id,
-                auth()->id(),
-                $request->validated('prioritas')
-            );
-
-            return redirect()
-                ->route('admin.verifikasi.show', $id)
-                ->with('success', "Tingkat prioritas laporan {$laporan->nomor_tiket} berhasil diperbarui menjadi " . ucfirst($laporan->prioritas) . '.');
+            return $action();
         } catch (\InvalidArgumentException $e) {
             return back()->with('error', $e->getMessage());
         } catch (\Throwable $e) {
-            return back()->with('error', 'Gagal memperbarui prioritas: Gangguan koneksi database.');
+            return back()->with('error', $dbErrorMessage);
+        }
+    }
+
+    private function guardSimulatedDbError(Request $request): void
+    {
+        if (app()->environment('local', 'testing') && $request->boolean('simulate_db_error')) {
+            throw new QueryException('sqlite', 'SIMULATED ERROR', [], new \Exception('Database connection lost'));
         }
     }
 }
