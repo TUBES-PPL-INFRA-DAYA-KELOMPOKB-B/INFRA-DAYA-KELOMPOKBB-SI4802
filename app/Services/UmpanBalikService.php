@@ -28,22 +28,27 @@ class UmpanBalikService
             $ulasan = $ulasanRaw !== null ? trim(strip_tags((string) $ulasanRaw)) : null;
             $ulasanClean = $ulasan === '' ? null : $ulasan;
 
-            $umpanBalik = UmpanBalik::create([
+            $payload = [
                 'laporan_id' => $laporan->id,
                 'warga_id' => $warga->id,
-                'skor_rating' => $skor,
-                'ulasan' => $ulasanClean,
                 'rating' => $skor,
+                'ulasan' => $ulasanClean,
                 'komentar' => $ulasanClean,
-                'kecepatan_penanganan' => $this->nullableInt($data['kecepatan_penanganan'] ?? null),
-                'kualitas_perbaikan' => $this->nullableInt($data['kualitas_perbaikan'] ?? null),
                 'is_tampil_publik' => true,
-            ]);
+            ];
+
+            if (\Illuminate\Support\Facades\Schema::hasColumn('umpan_balik', 'skor_rating')) {
+                $payload['skor_rating'] = $skor;
+                $payload['kecepatan_penanganan'] = $this->nullableInt($data['kecepatan_penanganan'] ?? null);
+                $payload['kualitas_perbaikan'] = $this->nullableInt($data['kualitas_perbaikan'] ?? null);
+            }
+
+            $umpanBalik = UmpanBalik::create($payload);
 
             $this->recordEvaluasiRiwayat(
                 $laporan->id,
                 $warga->id,
-                'Warga memberikan evaluasi kepuasan: '.$umpanBalik->skor_rating.' bintang'.($umpanBalik->ulasan ? ' ("'.$umpanBalik->ulasan.'")' : '')
+                'Warga memberikan evaluasi kepuasan: '.$skor.' bintang'.($umpanBalik->ulasan ? ' ("'.$umpanBalik->ulasan.'")' : '')
             );
 
             return $umpanBalik;

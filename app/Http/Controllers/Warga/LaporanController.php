@@ -45,6 +45,28 @@ class LaporanController extends Controller
         }
     }
 
+    /**
+     * Gunakan ID warga yang sedang login, atau akun sistem Warga Anonim untuk pelapor tanpa login.
+     */
+    private function resolveWargaId(): int
+    {
+        if (auth()->check()) {
+            return (int) auth()->id();
+        }
+
+        $anonim = User::firstOrCreate(
+            ['email' => 'anonim@infradaya.bandung.go.id'],
+            [
+                'name' => 'Warga Anonim',
+                'password' => Hash::make(Str::random(32)),
+                'role' => 'warga',
+                'is_active' => true,
+            ]
+        );
+
+        return (int) $anonim->id;
+    }
+
     public function pilihWilayah(Request $request, WilayahService $wilayahService): View
     {
         $this->ensureGuestOrWarga();
@@ -71,15 +93,23 @@ class LaporanController extends Controller
     public function store(LaporanKerusakanRequest $request): RedirectResponse
     {
         try {
+            $wargaId = $this->resolveWargaId();
+
             $laporan = $this->laporanService->createLaporan(
-                auth()->id(),
+                $wargaId,
                 $request->validated(),
                 $request->file('foto_bukti_sebelum')
             );
 
+            if (auth()->check()) {
+                return redirect()
+                    ->route('warga.laporan.show', $laporan->id)
+                    ->with('success', "Laporan kerusakan berhasil dikirim dengan Nomor Tiket: {$laporan->nomor_tiket}.");
+            }
+
             return redirect()
-                ->route('warga.laporan.show', $laporan->id)
-                ->with('success', "Laporan kerusakan berhasil dikirim dengan Nomor Tiket: {$laporan->nomor_tiket}.");
+                ->route('tracking.publik', ['nomor_tiket' => $laporan->nomor_tiket])
+                ->with('success', "Laporan kerusakan berhasil dikirim dengan Nomor Tiket: {$laporan->nomor_tiket}. Simpan nomor tiket ini untuk melacak progres perbaikan.");
         } catch (\Throwable $e) {
             report($e);
 

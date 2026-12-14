@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\DisposisiPenugasan;
 use App\Models\LaporanKerusakan;
 use Carbon\CarbonInterface;
 
@@ -11,11 +12,6 @@ class TimelineService
      * Menyusun data linimasa (Timeline Stepper) secara kronologis dari tabel
      * laporan_kerusakan, disposisi_penugasan, serta data penyelesaian aktual.
      *
-     * Penyesuaian skema aktual:
-     * - Tabel hasil_perbaikan tidak berdiri sendiri; kolom selesai_at, catatan_perbaikan,
-     *   dan foto_bukti_sesudah berada pada laporan_kerusakan serta disposisi_penugasan
-     *   (tanggal_selesai, catatan_perbaikan, foto_bukti_sesudah).
-     *
      * @return array{
      *     status: string,
      *     steps: array<int, array<string, mixed>>,
@@ -24,146 +20,172 @@ class TimelineService
      */
     public function buildTimeline(LaporanKerusakan $laporan): array
     {
-        $laporan->loadMissing([
-            'disposisi.petugas',
-            'riwayatStatus',
-        ]);
+        $laporan->loadMissing(['disposisi.petugas', 'riwayatStatus']);
 
         $status = (string) $laporan->status;
         $disposisi = $laporan->disposisi;
+        $completion = $laporan->completionDetails();
 
-        $submittedAt = $laporan->created_at;
-        $disposisiAt = $disposisi?->tanggal_disposisi;
-        $disposisiHasTime = $disposisiAt !== null && $disposisiAt->format('H:i:s') !== '00:00:00';
+        return [
+            'status' => $status,
+            'steps' => [
+                $this->buildSubmittedStep($laporan, $status),
+                $this->buildProcessedStep($disposisi, $status),
+                $this->buildFinalStep($laporan, $status, $completion),
+            ],
+            'proof' => $this->buildProofPayload($status, $completion, $disposisi),
+        ];
+    }
 
-        // Jika kolom tanggal_disposisi di DB bertipe DATE (jam 00:00:00), gunakan created_at
-        // dari record disposisi jika berada pada tanggal yang sama agar jam server tetap akurat,
-        // atau tampilkan tanggal saja tanpa mengarang jam 00:00.
-        if ($disposisiAt && ! $disposisiHasTime && $disposisi?->created_at && $disposisi->created_at->toDateString() === $disposisiAt->toDateString()) {
-            $disposisiAt = $disposisi->created_at;
-            $disposisiHasTime = true;
-        }
+    protected function buildSubmittedStep(LaporanKerusakan $laporan, string $status): array
+    {
+        $isPending = $status === 'menunggu_verifikasi';
 
-        $riwayatDitolak = $laporan->riwayatStatus
-            ->where('status', 'ditolak')
-            ->sortByDesc('created_at')
-            ->first();
-        $rejectedAt = $riwayatDitolak?->created_at;
-
-        $completedAt = $laporan->selesai_at ?? $disposisi?->tanggal_selesai;
-        $hasCompletedTime = $laporan->selesai_at !== null;
-
-        $catatanPerbaikan = $laporan->catatan_perbaikan ?: $disposisi?->catatan_perbaikan;
-        $fotoPerbaikan = $laporan->foto_bukti_sesudah ?: $disposisi?->foto_bukti_sesudah;
-
-        // Tahap 1: Laporan Diajukan / Menunggu Verifikasi
-        $step1State = $status === 'menunggu_verifikasi' ? 'active' : 'completed';
-        $step1 = [
-            'number' => 1,
-            'key' => 'submitted',
+        return $this->makeStep(1, 'submitted', [
             'title' => 'Laporan Diajukan / Menunggu Verifikasi',
-            'state' => $step1State,
-            'timestamp' => $this->formatTimestamp($submittedAt, true),
-            'raw_timestamp' => $submittedAt?->toIso8601String(),
-            'description' => $status === 'menunggu_verifikasi'
+            'state' => $isPending ? 'active' : 'completed',
+            'timestamp' => $laporan->created_at,
+            'includeTime' => true,
+            'description' => $isPending
                 ? 'Laporan kerusakan telah diterima sistem dan sedang menunggu verifikasi Admin DSDABM.'
                 : 'Laporan kerusakan telah diajukan oleh warga pelapor.',
-            'meta' => [
-                'nomor_tiket' => $laporan->nomor_tiket,
-            ],
-        ];
+            'meta' => ['nomor_tiket' => $laporan->nomor_tiket],
+        ]);
+    }
 
-        // Tahap 2: Diverifikasi dan Diproses Petugas
-        $step2State = match ($status) {
+    protected function buildProcessedStep(?DisposisiPenugasan $disposisi, string $status): array
+    {
+        $state = $this->resolveProcessedState($status);
+        $timeInfo = ($disposisi && in_array($state, ['active', 'completed'], true))
+            ? $disposisi->effectiveDisposisiTimestamp()
+            : ['timestamp' => null, 'has_time' => false];
+
+        return $this->makeStep(2, 'processed', [
+            'title' => 'Diverifikasi dan Diproses Petugas',
+            'state' => $state,
+            'timestamp' => $timeInfo['timestamp'],
+            'includeTime' => $timeInfo['has_time'],
+            'description' => $this->resolveProcessedDescription($state, $disposisi !== null),
+            'meta' => $disposisi?->timelineMeta() ?? [
+                'petugas_name' => null,
+                'catatan_instruksi' => null,
+                'nomor_surat_tugas' => null,
+                'status_penugasan' => null,
+            ],
+        ]);
+    }
+
+    protected function resolveProcessedState(string $status): string
+    {
+        return match ($status) {
             'menunggu_verifikasi' => 'pending',
             'diproses' => 'active',
             'selesai' => 'completed',
             'ditolak' => 'skipped',
             default => 'pending',
         };
+    }
 
-        $step2Description = match ($step2State) {
+    protected function resolveProcessedDescription(string $state, bool $hasDisposisi): string
+    {
+        return match ($state) {
             'pending' => 'Menunggu verifikasi Admin DSDABM dan penugasan petugas lapangan.',
             'skipped' => 'Tahap ini tidak dilalui karena laporan ditolak pada proses verifikasi.',
-            default => $disposisi
+            default => $hasDisposisi
                 ? 'Laporan telah diverifikasi dan didisposisikan kepada petugas lapangan.'
                 : 'Laporan telah diverifikasi oleh Admin DSDABM dan sedang menunggu penerbitan disposisi petugas.',
         };
+    }
 
-        $step2 = [
-            'number' => 2,
-            'key' => 'processed',
-            'title' => 'Diverifikasi dan Diproses Petugas',
-            'state' => $step2State,
-            'timestamp' => in_array($step2State, ['active', 'completed'], true)
-                ? $this->formatTimestamp($disposisiAt, $disposisiHasTime)
-                : null,
-            'raw_timestamp' => $disposisiAt?->toIso8601String(),
-            'description' => $step2Description,
+    protected function buildFinalStep(LaporanKerusakan $laporan, string $status, array $completion): array
+    {
+        return match ($status) {
+            'ditolak' => $this->buildRejectedStep($laporan),
+            'selesai' => $this->buildCompletedStep($completion),
+            default => $this->buildPendingCompletionStep(),
+        };
+    }
+
+    protected function buildRejectedStep(LaporanKerusakan $laporan): array
+    {
+        return $this->makeStep(3, 'rejected', [
+            'title' => 'Ditolak',
+            'state' => 'rejected',
+            'timestamp' => $this->latestRejectionAt($laporan),
+            'includeTime' => true,
+            'description' => 'Laporan ditolak oleh Admin DSDABM pada tahap verifikasi.',
+            'meta' => ['alasan_penolakan' => $laporan->alasan_penolakan ?: 'Alasan penolakan tidak dicantumkan.'],
+        ]);
+    }
+
+    protected function latestRejectionAt(LaporanKerusakan $laporan): ?CarbonInterface
+    {
+        $riwayat = $laporan->riwayatStatus
+            ->where('status', 'ditolak')
+            ->sortByDesc('created_at')
+            ->first();
+
+        return $riwayat?->created_at;
+    }
+
+    protected function buildCompletedStep(array $completion): array
+    {
+        return $this->makeStep(3, 'completed', [
+            'title' => 'Selesai Diperbaiki',
+            'state' => 'completed',
+            'timestamp' => $completion['timestamp'],
+            'includeTime' => $completion['has_time'],
+            'description' => 'Perbaikan infrastruktur di lapangan telah selesai dilaksanakan.',
             'meta' => [
-                'petugas_name' => $disposisi?->petugas?->name,
-                'catatan_instruksi' => $disposisi?->catatan_instruksi,
-                'nomor_surat_tugas' => $disposisi?->nomor_surat_tugas,
-                'status_penugasan' => $disposisi?->status_penugasan,
+                'catatan_perbaikan' => $completion['catatan'],
+                'foto_bukti_sesudah' => $completion['foto'],
+                'has_proof' => (bool) ($completion['foto'] || $completion['catatan']),
             ],
-        ];
+        ]);
+    }
 
-        // Tahap 3: Selesai Diperbaiki atau Ditolak
-        if ($status === 'ditolak') {
-            $step3 = [
-                'number' => 3,
-                'key' => 'rejected',
-                'title' => 'Ditolak',
-                'state' => 'rejected',
-                'timestamp' => $this->formatTimestamp($rejectedAt, true),
-                'raw_timestamp' => $rejectedAt?->toIso8601String(),
-                'description' => 'Laporan ditolak oleh Admin DSDABM pada tahap verifikasi.',
-                'meta' => [
-                    'alasan_penolakan' => $laporan->alasan_penolakan ?: 'Alasan penolakan tidak dicantumkan.',
-                ],
-            ];
-        } elseif ($status === 'selesai') {
-            $step3 = [
-                'number' => 3,
-                'key' => 'completed',
-                'title' => 'Selesai Diperbaiki',
-                'state' => 'completed',
-                'timestamp' => $this->formatTimestamp($completedAt, $hasCompletedTime),
-                'raw_timestamp' => $completedAt?->toIso8601String(),
-                'description' => 'Perbaikan infrastruktur di lapangan telah selesai dilaksanakan.',
-                'meta' => [
-                    'catatan_perbaikan' => $catatanPerbaikan,
-                    'foto_bukti_sesudah' => $fotoPerbaikan,
-                    'has_proof' => (bool) ($fotoPerbaikan || $catatanPerbaikan),
-                ],
-            ];
-        } else {
-            $step3 = [
-                'number' => 3,
-                'key' => 'completed',
-                'title' => 'Selesai Diperbaiki',
-                'state' => 'pending',
-                'timestamp' => null,
-                'raw_timestamp' => null,
-                'description' => 'Menunggu penyelesaian perbaikan fisik oleh petugas lapangan.',
-                'meta' => [
-                    'catatan_perbaikan' => null,
-                    'foto_bukti_sesudah' => null,
-                    'has_proof' => false,
-                ],
-            ];
-        }
+    protected function buildPendingCompletionStep(): array
+    {
+        return $this->makeStep(3, 'completed', [
+            'title' => 'Selesai Diperbaiki',
+            'state' => 'pending',
+            'timestamp' => null,
+            'includeTime' => false,
+            'description' => 'Menunggu penyelesaian perbaikan fisik oleh petugas lapangan.',
+            'meta' => [
+                'catatan_perbaikan' => null,
+                'foto_bukti_sesudah' => null,
+                'has_proof' => false,
+            ],
+        ]);
+    }
+
+    protected function buildProofPayload(string $status, array $completion, ?DisposisiPenugasan $disposisi): array
+    {
+        $isCompleted = $status === 'selesai';
 
         return [
-            'status' => $status,
-            'steps' => [$step1, $step2, $step3],
-            'proof' => [
-                'available' => $status === 'selesai',
-                'timestamp' => $status === 'selesai' ? $this->formatTimestamp($completedAt, $hasCompletedTime) : null,
-                'catatan_perbaikan' => $catatanPerbaikan,
-                'foto_bukti_sesudah' => $fotoPerbaikan,
-                'petugas_name' => $disposisi?->petugas?->name,
-            ],
+            'available' => $isCompleted,
+            'timestamp' => $isCompleted ? $this->formatTimestamp($completion['timestamp'], $completion['has_time']) : null,
+            'catatan_perbaikan' => $completion['catatan'],
+            'foto_bukti_sesudah' => $completion['foto'],
+            'petugas_name' => $disposisi?->petugas?->name,
+        ];
+    }
+
+    protected function makeStep(int $number, string $key, array $details): array
+    {
+        $timestamp = $details['timestamp'] ?? null;
+
+        return [
+            'number' => $number,
+            'key' => $key,
+            'title' => $details['title'],
+            'state' => $details['state'],
+            'timestamp' => $this->formatTimestamp($timestamp, (bool) ($details['includeTime'] ?? false)),
+            'raw_timestamp' => $timestamp?->toIso8601String(),
+            'description' => $details['description'],
+            'meta' => $details['meta'],
         ];
     }
 
@@ -174,7 +196,7 @@ class TimelineService
         }
 
         return $includeTime
-            ? $date->translatedFormat('d M Y, H:i') . ' WIB'
+            ? $date->translatedFormat('d M Y, H:i').' WIB'
             : $date->translatedFormat('d M Y');
     }
 }

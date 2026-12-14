@@ -34,14 +34,11 @@ class LaporanKerusakan extends Model
         'created_at',
     ];
 
-    protected function casts(): array
-    {
-        return [
-            'latitude' => 'float',
-            'longitude' => 'float',
-            'selesai_at' => 'datetime',
-        ];
-    }
+    protected $casts = [
+        'latitude' => 'float',
+        'longitude' => 'float',
+        'selesai_at' => 'datetime',
+    ];
 
     public function warga(): BelongsTo
     {
@@ -79,6 +76,18 @@ class LaporanKerusakan extends Model
     public function disposisi(): HasOne
     {
         return $this->hasOne(DisposisiPenugasan::class, 'laporan_id');
+    }
+
+    public function completionDetails(): array
+    {
+        $disposisi = $this->disposisi;
+
+        return [
+            'timestamp' => $this->selesai_at ?? $disposisi?->tanggal_selesai,
+            'has_time' => $this->selesai_at !== null,
+            'catatan' => $this->catatan_perbaikan ?: $disposisi?->catatan_perbaikan,
+            'foto' => $this->foto_bukti_sesudah ?: $disposisi?->foto_bukti_sesudah,
+        ];
     }
 
     public function umpanBalik(): HasOne
