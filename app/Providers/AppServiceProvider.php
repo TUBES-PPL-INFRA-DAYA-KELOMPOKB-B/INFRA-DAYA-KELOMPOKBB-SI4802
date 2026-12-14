@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Data\UserLogData;
 use App\Models\DisposisiPenugasan;
 use App\Models\LaporanKerusakan;
 use App\Models\Notifikasi;
@@ -54,12 +55,12 @@ class AppServiceProvider extends ServiceProvider
             /** @var User $user */
             $user = $event->user;
             if ($user instanceof User) {
-                app(UserLogService::class)->log(
-                    action: 'login_success',
-                    targetUserId: $user->id,
-                    newValue: ['email' => $user->email, 'role' => $user->role],
-                    actorId: $user->id
-                );
+                app(UserLogService::class)->log(UserLogData::from([
+                    'action' => 'login_success',
+                    'targetUserId' => $user->id,
+                    'newValue' => ['email' => $user->email, 'role' => $user->role],
+                    'actorId' => $user->id,
+                ]));
             }
         });
 
@@ -67,12 +68,12 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(function (Failed $event) {
             $user = $event->user;
             $email = $event->credentials['email'] ?? null;
-            app(UserLogService::class)->log(
-                action: 'login_failed',
-                targetUserId: ($user instanceof User && User::where('id', $user->id)->exists()) ? $user->id : null,
-                newValue: ['email' => $email],
-                actorId: null
-            );
+            app(UserLogService::class)->log(UserLogData::from([
+                'action' => 'login_failed',
+                'targetUserId' => ($user instanceof User && User::where('id', $user->id)->exists()) ? $user->id : null,
+                'newValue' => ['email' => $email],
+                'actorId' => null,
+            ]));
         });
     }
 }

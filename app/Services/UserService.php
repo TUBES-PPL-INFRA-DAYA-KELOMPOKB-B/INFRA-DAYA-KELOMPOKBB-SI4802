@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Data\UserLogData;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\UploadedFile;
@@ -50,12 +51,11 @@ class UserService
             $user = User::create($data);
 
             // AC 6.3: Catat log pembuatan user baru
-            $this->logService->log(
-                'user_created',
-                $user->id,
-                null,
-                $user->auditSnapshot()
-            );
+            $this->logService->log(UserLogData::from([
+                'action' => 'user_created',
+                'targetUserId' => $user->id,
+                'newValue' => $user->auditSnapshot(),
+            ]));
 
             return $user;
         });
@@ -94,12 +94,12 @@ class UserService
             $user->update(['role' => $newRole]);
 
             // [PBI-06 / AC 6.3] Catat mutasi perubahan peran ke tabel audit log
-            $this->logService->log(
-                'role_changed',
-                $user->id,
-                ['role' => $oldRole],
-                ['role' => $newRole]
-            );
+            $this->logService->log(UserLogData::from([
+                'action' => 'role_changed',
+                'targetUserId' => $user->id,
+                'oldValue' => ['role' => $oldRole],
+                'newValue' => ['role' => $newRole],
+            ]));
 
             return $user;
         });
@@ -122,13 +122,13 @@ class UserService
 
             // [PBI-06 / AC 6.2] Catat aktivitas aktivasi atau nonaktivasi ke log audit
             $action = $newStatus ? 'account_activated' : 'account_deactivated';
-            $this->logService->log(
-                $action,
-                $user->id,
-                ['is_active' => $oldStatus],
-                ['is_active' => $newStatus],
-                $reason
-            );
+            $this->logService->log(UserLogData::from([
+                'action' => $action,
+                'targetUserId' => $user->id,
+                'oldValue' => ['is_active' => $oldStatus],
+                'newValue' => ['is_active' => $newStatus],
+                'reason' => $reason,
+            ]));
 
             return $user;
         });
@@ -148,7 +148,11 @@ class UserService
             $this->deleteAvatarIfPresent($user);
 
             // [PBI-06 / AC 6.3] Catat log penghapusan sebelum record user dihapus (FK ON DELETE SET NULL)
-            $this->logService->log('user_deleted', $user->id, $userData, null);
+            $this->logService->log(UserLogData::from([
+                'action' => 'user_deleted',
+                'targetUserId' => $user->id,
+                'oldValue' => $userData,
+            ]));
 
             return (bool) $user->delete();
         });
@@ -187,24 +191,28 @@ class UserService
 
     protected function recordUpdateLogs(User $user, array $oldData, array $newData, bool $passwordChanged): void
     {
-        $this->logService->log('user_updated', $user->id, $oldData, $newData);
+        $this->logService->log(UserLogData::from([
+            'action' => 'user_updated',
+            'targetUserId' => $user->id,
+            'oldValue' => $oldData,
+            'newValue' => $newData,
+        ]));
 
         if ($passwordChanged) {
-            $this->logService->log(
-                'password_changed',
-                $user->id,
-                null,
-                ['status' => 'password_updated']
-            );
+            $this->logService->log(UserLogData::from([
+                'action' => 'password_changed',
+                'targetUserId' => $user->id,
+                'newValue' => ['status' => 'password_updated'],
+            ]));
         }
 
         if (isset($oldData['role'], $newData['role']) && $oldData['role'] !== $newData['role']) {
-            $this->logService->log(
-                'role_changed',
-                $user->id,
-                ['role' => $oldData['role']],
-                ['role' => $newData['role']]
-            );
+            $this->logService->log(UserLogData::from([
+                'action' => 'role_changed',
+                'targetUserId' => $user->id,
+                'oldValue' => ['role' => $oldData['role']],
+                'newValue' => ['role' => $newData['role']],
+            ]));
         }
     }
 

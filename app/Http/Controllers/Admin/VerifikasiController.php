@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Data\PersetujuanLaporanData;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\VerifikasiRequest;
 use App\Models\KategoriInfrastruktur;
+use App\Data\LaporanAdminFilter;
 use App\Services\LaporanService;
 use App\Services\TimelineService;
 use App\Services\WilayahService;
@@ -42,12 +44,7 @@ class VerifikasiController extends Controller
         $tanggalAkhir = $request->query('tanggal_akhir');
 
         $laporanList = $this->laporanService->getPaginatedLaporanAdmin(
-            $search,
-            $status,
-            $kategoriId ? (int) $kategoriId : null,
-            $kecamatanId ? (int) $kecamatanId : null,
-            $tanggalMulai,
-            $tanggalAkhir
+            LaporanAdminFilter::fromRequest($request)
         );
 
         $kategoriList = KategoriInfrastruktur::orderBy('nama_kategori')->get();
@@ -86,8 +83,10 @@ class VerifikasiController extends Controller
             $laporan = $this->laporanService->setujuiLaporan(
                 $id,
                 auth()->id(),
-                $request->validated('prioritas'),
-                $request->validated('catatan_verifikator')
+                PersetujuanLaporanData::from([
+                    'prioritas' => $request->validated('prioritas'),
+                    'catatan' => $request->validated('catatan_verifikator'),
+                ])
             );
 
             return redirect()

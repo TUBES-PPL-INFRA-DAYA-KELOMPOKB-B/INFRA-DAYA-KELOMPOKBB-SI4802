@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Data\UserLogFilter;
 use App\Http\Controllers\Controller;
 use App\Services\UserLogService;
 use Illuminate\Http\Request;
@@ -25,11 +26,7 @@ class UserLogController extends Controller
         $search = $request->query('search');
 
         $logs = $this->logService->getPaginatedLogs(
-            action: $action,
-            startDate: $startDate,
-            endDate: $endDate,
-            search: $search,
-            perPage: 15
+            UserLogFilter::fromRequest($request, perPage: 15)
         );
 
         $actions = [

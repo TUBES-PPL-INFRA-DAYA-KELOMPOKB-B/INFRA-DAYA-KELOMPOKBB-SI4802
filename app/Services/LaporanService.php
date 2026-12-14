@@ -2,11 +2,15 @@
 
 namespace App\Services;
 
+use App\Data\LaporanAdminFilter;
+use App\Data\PersetujuanLaporanData;
 use App\Models\KategoriInfrastruktur;
 use App\Models\Kelurahan;
 use App\Models\LaporanKerusakan;
 use App\Models\RiwayatStatus;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -29,12 +33,8 @@ class LaporanService
                 ->orderBy('nomor_tiket', 'desc')
                 ->value('nomor_tiket');
 
-            if ($lastTicket) {
-                $lastNumber = (int) substr($lastTicket, -4);
-                $newNumber = str_pad((string) ($lastNumber + 1), 4, '0', STR_PAD_LEFT);
-            } else {
-                $newNumber = '0001';
-            }
+            $nextSequence = $lastTicket ? ((int) substr($lastTicket, -4)) + 1 : 1;
+            $newNumber = str_pad((string) $nextSequence, 4, '0', STR_PAD_LEFT);
 
             return "{$prefix}{$newNumber}";
         });
@@ -48,11 +48,14 @@ class LaporanService
         $validStatuses = ['menunggu_verifikasi', 'diproses', 'selesai', 'ditolak'];
         $filteredStatus = in_array($status, $validStatuses, true) ? $status : null;
 
-        return LaporanKerusakan::with(['kelurahan.kecamatan', 'kategori'])
-            ->where('warga_id', $wargaId)
-            ->when($filteredStatus, function ($query, $filteredStatus) {
-                $query->where('status', $filteredStatus);
-            })
+        $query = LaporanKerusakan::with(['kelurahan.kecamatan', 'kategori'])
+            ->where('warga_id', $wargaId);
+
+        if ($filteredStatus !== null) {
+            $query->where('status', $filteredStatus);
+        }
+
+        return $query
             ->orderBy('created_at', 'desc')
             ->orderBy('id', 'desc')
             ->paginate($perPage)
@@ -73,61 +76,11 @@ class LaporanService
         $path = $foto->storeAs('laporan/sebelum', $filename, 'public');
 
         try {
-            // Retry hingga 3 kali jika terjadi race condition nomor_tiket duplikat saat concurrent insert (AC06-01)
-            for ($attempt = 1; $attempt <= 3; $attempt++) {
-                try {
-                    return DB::transaction(function () use ($wargaId, $data, $path) {
-                        $kelurahanId = $data['kelurahan_id'] ?? Kelurahan::value('id');
-                        $latitude = (float) ($data['latitude'] ?? -6.91746400);
-                        $longitude = (float) ($data['longitude'] ?? 107.61912300);
-
-                        $deskripsi = $data['deskripsi_kondisi'];
-                        if (! empty($data['patokan_lokasi']) && ! str_contains($deskripsi, $data['patokan_lokasi'])) {
-                            $deskripsi .= "\n[Patokan Lokasi: ".trim($data['patokan_lokasi']).']';
-                        }
-
-                        // PBI-11 (KF-11.4): Nilai awal prioritas laporan diisi dengan tingkat keparahan default kategori
-                        $kategori = KategoriInfrastruktur::find($data['kategori_id']);
-                        $prioritasAwal = $kategori?->tingkat_keparahan_default ?? 'sedang';
-
-                        $laporan = LaporanKerusakan::create([
-                            'nomor_tiket' => $this->generateNomorTiket(),
-                            'warga_id' => $wargaId,
-                            'kelurahan_id' => $kelurahanId,
-                            'kategori_id' => $data['kategori_id'],
-                            'judul' => $data['judul'],
-                            'deskripsi_kondisi' => $deskripsi,
-                            'latitude' => $latitude,
-                            'longitude' => $longitude,
-                            'foto_bukti_sebelum' => $path,
-                            'status' => 'menunggu_verifikasi',
-                            'prioritas' => $prioritasAwal,
-                        ]);
-
-                        RiwayatStatus::create([
-                            'laporan_id' => $laporan->id,
-                            'user_id' => $wargaId,
-                            'status' => 'menunggu_verifikasi',
-                            'keterangan' => 'Laporan kerusakan berhasil diajukan oleh pelapor.',
-                        ]);
-
-                        return $laporan;
-                    });
-                } catch (\Illuminate\Database\QueryException $e) {
-                    if ($attempt === 3 || (string) $e->getCode() !== '23000') {
-                        throw $e;
-                    }
-                }
-            }
+            return $this->storeWithTicketRetry($wargaId, $data, $path);
         } catch (\Throwable $e) {
-            // Bersihkan file foto dari storage jika database gagal menulis (TC07-10)
-            if (Storage::disk('public')->exists($path)) {
-                Storage::disk('public')->delete($path);
-            }
+            $this->cleanupPublicPhoto($path);
             throw $e;
         }
-
-        throw new \RuntimeException('Gagal membuat nomor tiket unik laporan.');
     }
 
     public function updateLaporan(LaporanKerusakan $laporan, array $data, ?UploadedFile $foto = null): LaporanKerusakan
@@ -137,17 +90,11 @@ class LaporanService
         }
 
         return DB::transaction(function () use ($laporan, $data, $foto) {
-            if ($foto) {
-                if ($laporan->foto_bukti_sebelum) {
-                    FileUploadService::deletePublicFile($laporan->foto_bukti_sebelum);
-                }
-                $data['foto_bukti_sebelum'] = FileUploadService::storePublicFile($foto, 'laporan/sebelum');
-            }
-
-            $deskripsi = $data['deskripsi_kondisi'];
-            if (! empty($data['patokan_lokasi']) && ! str_contains($deskripsi, $data['patokan_lokasi'])) {
-                $deskripsi .= "\n[Patokan Lokasi: ".trim($data['patokan_lokasi']).']';
-            }
+            $fotoPath = $this->replaceBeforePhoto($laporan, $foto);
+            $deskripsi = $this->formatDeskripsiWithPatokan(
+                $data['deskripsi_kondisi'],
+                $data['patokan_lokasi'] ?? null
+            );
 
             $laporan->update([
                 'kelurahan_id' => $data['kelurahan_id'] ?? $laporan->kelurahan_id,
@@ -156,15 +103,15 @@ class LaporanService
                 'deskripsi_kondisi' => $deskripsi,
                 'latitude' => (float) $data['latitude'],
                 'longitude' => (float) $data['longitude'],
-                'foto_bukti_sebelum' => $data['foto_bukti_sebelum'] ?? $laporan->foto_bukti_sebelum,
+                'foto_bukti_sebelum' => $fotoPath,
             ]);
 
-            RiwayatStatus::create([
-                'laporan_id' => $laporan->id,
-                'user_id' => $laporan->warga_id,
-                'status' => $laporan->status,
-                'keterangan' => 'Data laporan dan titik koordinat diperbarui oleh pelapor.',
-            ]);
+            $this->recordStatusHistory(
+                $laporan->id,
+                $laporan->warga_id,
+                $laporan->status,
+                'Data laporan dan titik koordinat diperbarui oleh pelapor.'
+            );
 
             return $laporan;
         });
@@ -184,17 +131,18 @@ class LaporanService
                 FileUploadService::deletePublicFile($laporan->foto_bukti_sebelum);
             }
 
+            $alasan = trim($alasanPembatalan);
             $laporan->update([
                 'status' => 'dibatalkan',
-                'alasan_pembatalan' => trim($alasanPembatalan),
+                'alasan_pembatalan' => $alasan,
             ]);
 
-            RiwayatStatus::create([
-                'laporan_id' => $laporan->id,
-                'user_id' => $userId ?? $laporan->warga_id,
-                'status' => 'dibatalkan',
-                'keterangan' => 'Laporan dibatalkan oleh pelapor. Alasan: '.trim($alasanPembatalan),
-            ]);
+            $this->recordStatusHistory(
+                $laporan->id,
+                $userId ?? $laporan->warga_id,
+                'dibatalkan',
+                'Laporan dibatalkan oleh pelapor. Alasan: '.$alasan
+            );
 
             return $laporan;
         });
@@ -210,41 +158,19 @@ class LaporanService
     /**
      * Mengambil daftar laporan untuk antrean verifikasi admin dengan filter multi-kriteria (PBI-13).
      */
-    public function getPaginatedLaporanAdmin(
-        ?string $search = null,
-        ?string $status = null,
-        ?int $kategoriId = null,
-        ?int $kecamatanId = null,
-        ?string $tanggalMulai = null,
-        ?string $tanggalAkhir = null,
-        int $perPage = 10
-    ): LengthAwarePaginator {
-        return LaporanKerusakan::with(['warga', 'kategori', 'kelurahan.kecamatan'])
-            ->when($search, function ($query, $search) {
-                $query->where(function ($q) use ($search) {
-                    $q->where('nomor_tiket', 'like', "%{$search}%")
-                        ->orWhere('judul', 'like', "%{$search}%")
-                        ->orWhereHas('warga', fn ($uq) => $uq->where('name', 'like', "%{$search}%"));
-                });
-            })
-            ->when($status, function ($query, $status) {
-                $query->where('status', $status);
-            })
-            ->when($kategoriId, function ($query, $kategoriId) {
-                $query->where('kategori_id', $kategoriId);
-            })
-            ->when($kecamatanId, function ($query, $kecamatanId) {
-                $query->whereHas('kelurahan', fn ($kq) => $kq->where('kecamatan_id', $kecamatanId));
-            })
-            ->when($tanggalMulai, function ($query, $tanggalMulai) {
-                $query->whereDate('created_at', '>=', $tanggalMulai);
-            })
-            ->when($tanggalAkhir, function ($query, $tanggalAkhir) {
-                $query->whereDate('created_at', '<=', $tanggalAkhir);
-            })
+    public function getPaginatedLaporanAdmin(?LaporanAdminFilter $filter = null): LengthAwarePaginator
+    {
+        $filter ??= new LaporanAdminFilter;
+        $query = LaporanKerusakan::with(['warga', 'kategori', 'kelurahan.kecamatan']);
+
+        $this->applyAdminSearchFilter($query, $filter->search);
+        $this->applyAdminAttributeFilters($query, $filter);
+        $this->applyAdminDateFilters($query, $filter->tanggalMulai, $filter->tanggalAkhir);
+
+        return $query
             ->orderByRaw("CASE WHEN status = 'menunggu_verifikasi' THEN 0 ELSE 1 END")
             ->orderBy('created_at', 'desc')
-            ->paginate($perPage)
+            ->paginate($filter->perPage)
             ->withQueryString();
     }
 
@@ -265,16 +191,13 @@ class LaporanService
     /**
      * Menerima / menyetujui laporan kerusakan oleh Admin DSDABM (PBI-14).
      */
-    public function setujuiLaporan(int $id, int $adminId, ?string $prioritas = 'sedang', ?string $catatan = null): LaporanKerusakan
+    public function setujuiLaporan(int $id, int $adminId, ?PersetujuanLaporanData $data = null): LaporanKerusakan
     {
-        return DB::transaction(function () use ($id, $adminId, $prioritas, $catatan) {
-            $laporan = LaporanKerusakan::lockForUpdate()->findOrFail($id);
+        $data ??= new PersetujuanLaporanData;
 
-            if ($laporan->status !== 'menunggu_verifikasi') {
-                throw new \InvalidArgumentException('Hanya laporan dengan status Menunggu Verifikasi yang dapat disetujui.');
-            }
-
-            $prio = $prioritas ?: ($laporan->prioritas ?: 'sedang');
+        return DB::transaction(function () use ($id, $adminId, $data) {
+            $laporan = $this->lockPendingVerificationLaporan($id, 'disetujui');
+            $prio = $data->prioritas ?: ($laporan->prioritas ?: 'sedang');
 
             $laporan->update([
                 'status' => 'diproses',
@@ -282,20 +205,12 @@ class LaporanService
                 'alasan_penolakan' => null,
             ]);
 
-            $keterangan = 'Laporan disetujui oleh Admin DSDABM.';
-            if ($prioritas) {
-                $keterangan .= ' Prioritas ditetapkan: ' . ucfirst($prio) . '.';
-            }
-            if ($catatan) {
-                $keterangan .= " Catatan verifikator: {$catatan}";
-            }
-
-            RiwayatStatus::create([
-                'laporan_id' => $laporan->id,
-                'user_id' => $adminId,
-                'status' => 'diproses',
-                'keterangan' => $keterangan,
-            ]);
+            $this->recordStatusHistory(
+                $laporan->id,
+                $adminId,
+                'diproses',
+                $this->buildApprovalNote($data, $prio)
+            );
 
             return $laporan;
         });
@@ -307,23 +222,19 @@ class LaporanService
     public function tolakLaporan(int $id, int $adminId, string $alasan): LaporanKerusakan
     {
         return DB::transaction(function () use ($id, $adminId, $alasan) {
-            $laporan = LaporanKerusakan::lockForUpdate()->findOrFail($id);
-
-            if ($laporan->status !== 'menunggu_verifikasi') {
-                throw new \InvalidArgumentException('Hanya laporan dengan status Menunggu Verifikasi yang dapat ditolak.');
-            }
+            $laporan = $this->lockPendingVerificationLaporan($id, 'ditolak');
 
             $laporan->update([
                 'status' => 'ditolak',
                 'alasan_penolakan' => $alasan,
             ]);
 
-            RiwayatStatus::create([
-                'laporan_id' => $laporan->id,
-                'user_id' => $adminId,
-                'status' => 'ditolak',
-                'keterangan' => "Laporan ditolak oleh Admin DSDABM. Alasan: {$alasan}",
-            ]);
+            $this->recordStatusHistory(
+                $laporan->id,
+                $adminId,
+                'ditolak',
+                "Laporan ditolak oleh Admin DSDABM. Alasan: {$alasan}"
+            );
 
             return $laporan;
         });
@@ -334,31 +245,181 @@ class LaporanService
      */
     public function updatePrioritasLaporan(int $id, int $adminId, string $prioritas): LaporanKerusakan
     {
-        $validPrioritas = ['rendah', 'sedang', 'tinggi'];
-        if (! in_array(strtolower($prioritas), $validPrioritas, true)) {
+        $normalizedPrioritas = strtolower($prioritas);
+        if (! in_array($normalizedPrioritas, ['rendah', 'sedang', 'tinggi'], true)) {
             throw new \InvalidArgumentException('Tingkat prioritas harus salah satu dari: Rendah, Sedang, atau Tinggi.');
         }
 
-        return DB::transaction(function () use ($id, $adminId, $prioritas) {
+        return DB::transaction(function () use ($id, $adminId, $normalizedPrioritas, $prioritas) {
             $laporan = LaporanKerusakan::lockForUpdate()->findOrFail($id);
 
             // Tolak perubahan prioritas jika laporan sudah selesai atau ditolak (AC02-11)
-            if (in_array($laporan->status, ['selesai', 'ditolak'], true)) {
+            if ($laporan->isClosed()) {
                 throw new \InvalidArgumentException('Laporan yang sudah berstatus Selesai atau Ditolak tidak dapat diubah prioritasnya.');
             }
 
-            $laporan->update([
-                'prioritas' => strtolower($prioritas),
-            ]);
+            $laporan->update(['prioritas' => $normalizedPrioritas]);
 
-            RiwayatStatus::create([
-                'laporan_id' => $laporan->id,
-                'user_id' => $adminId,
-                'status' => $laporan->status,
-                'keterangan' => 'Tingkat prioritas penanganan diperbarui menjadi: ' . ucfirst($prioritas) . '.',
-            ]);
+            $this->recordStatusHistory(
+                $laporan->id,
+                $adminId,
+                $laporan->status,
+                'Tingkat prioritas penanganan diperbarui menjadi: '.ucfirst($prioritas).'.'
+            );
 
             return $laporan;
         });
+    }
+
+    protected function storeWithTicketRetry(int $wargaId, array $data, string $path): LaporanKerusakan
+    {
+        // Retry hingga 3 kali jika terjadi race condition nomor_tiket duplikat saat concurrent insert (AC06-01)
+        for ($attempt = 1; $attempt <= 3; $attempt++) {
+            try {
+                return DB::transaction(function () use ($wargaId, $data, $path) {
+                    $laporan = LaporanKerusakan::create($this->buildCreatePayload($wargaId, $data, $path));
+
+                    $this->recordStatusHistory(
+                        $laporan->id,
+                        $wargaId,
+                        'menunggu_verifikasi',
+                        'Laporan kerusakan berhasil diajukan oleh pelapor.'
+                    );
+
+                    return $laporan;
+                });
+            } catch (QueryException $e) {
+                if ($attempt === 3 || (string) $e->getCode() !== '23000') {
+                    throw $e;
+                }
+            }
+        }
+
+        throw new \RuntimeException('Gagal membuat nomor tiket unik laporan.');
+    }
+
+    protected function buildCreatePayload(int $wargaId, array $data, string $path): array
+    {
+        // PBI-11 (KF-11.4): Nilai awal prioritas laporan diisi dengan tingkat keparahan default kategori
+        $kategori = KategoriInfrastruktur::find($data['kategori_id']);
+
+        return [
+            'nomor_tiket' => $this->generateNomorTiket(),
+            'warga_id' => $wargaId,
+            'kelurahan_id' => $data['kelurahan_id'] ?? Kelurahan::value('id'),
+            'kategori_id' => $data['kategori_id'],
+            'judul' => $data['judul'],
+            'deskripsi_kondisi' => $this->formatDeskripsiWithPatokan(
+                $data['deskripsi_kondisi'],
+                $data['patokan_lokasi'] ?? null
+            ),
+            'latitude' => (float) ($data['latitude'] ?? -6.91746400),
+            'longitude' => (float) ($data['longitude'] ?? 107.61912300),
+            'foto_bukti_sebelum' => $path,
+            'status' => 'menunggu_verifikasi',
+            'prioritas' => $kategori?->tingkat_keparahan_default ?? 'sedang',
+        ];
+    }
+
+    protected function formatDeskripsiWithPatokan(string $deskripsi, ?string $patokanLokasi): string
+    {
+        if (! empty($patokanLokasi) && ! str_contains($deskripsi, $patokanLokasi)) {
+            return $deskripsi."\n[Patokan Lokasi: ".trim($patokanLokasi).']';
+        }
+
+        return $deskripsi;
+    }
+
+    protected function replaceBeforePhoto(LaporanKerusakan $laporan, ?UploadedFile $foto): string
+    {
+        if (! $foto) {
+            return $laporan->foto_bukti_sebelum;
+        }
+
+        if ($laporan->foto_bukti_sebelum) {
+            FileUploadService::deletePublicFile($laporan->foto_bukti_sebelum);
+        }
+
+        return FileUploadService::storePublicFile($foto, 'laporan/sebelum');
+    }
+
+    protected function cleanupPublicPhoto(string $path): void
+    {
+        if (Storage::disk('public')->exists($path)) {
+            Storage::disk('public')->delete($path);
+        }
+    }
+
+    protected function lockPendingVerificationLaporan(int $id, string $actionVerb): LaporanKerusakan
+    {
+        $laporan = LaporanKerusakan::lockForUpdate()->findOrFail($id);
+        $laporan->ensurePendingVerification($actionVerb);
+
+        return $laporan;
+    }
+
+    protected function buildApprovalNote(PersetujuanLaporanData $data, string $effectivePrioritas): string
+    {
+        $keterangan = 'Laporan disetujui oleh Admin DSDABM.';
+
+        if ($data->prioritas) {
+            $keterangan .= ' Prioritas ditetapkan: '.ucfirst($effectivePrioritas).'.';
+        }
+
+        if ($data->catatan) {
+            $keterangan .= " Catatan verifikator: {$data->catatan}";
+        }
+
+        return $keterangan;
+    }
+
+    protected function recordStatusHistory(int $laporanId, int $userId, string $status, string $keterangan): void
+    {
+        RiwayatStatus::create([
+            'laporan_id' => $laporanId,
+            'user_id' => $userId,
+            'status' => $status,
+            'keterangan' => $keterangan,
+        ]);
+    }
+
+    protected function applyAdminSearchFilter(Builder $query, ?string $search): void
+    {
+        if (! $search) {
+            return;
+        }
+
+        $query->where(function (Builder $q) use ($search) {
+            $q->where('nomor_tiket', 'like', "%{$search}%")
+                ->orWhere('judul', 'like', "%{$search}%")
+                ->orWhereHas('warga', fn (Builder $uq) => $uq->where('name', 'like', "%{$search}%"));
+        });
+    }
+
+    protected function applyAdminAttributeFilters(Builder $query, LaporanAdminFilter $filter): void
+    {
+        if ($filter->status) {
+            $query->where('status', $filter->status);
+        }
+
+        if ($filter->kategoriId) {
+            $query->where('kategori_id', $filter->kategoriId);
+        }
+
+        if ($filter->kecamatanId) {
+            $kecamatanId = $filter->kecamatanId;
+            $query->whereHas('kelurahan', fn (Builder $kq) => $kq->where('kecamatan_id', $kecamatanId));
+        }
+    }
+
+    protected function applyAdminDateFilters(Builder $query, ?string $tanggalMulai, ?string $tanggalAkhir): void
+    {
+        if ($tanggalMulai) {
+            $query->whereDate('created_at', '>=', $tanggalMulai);
+        }
+
+        if ($tanggalAkhir) {
+            $query->whereDate('created_at', '<=', $tanggalAkhir);
+        }
     }
 }
