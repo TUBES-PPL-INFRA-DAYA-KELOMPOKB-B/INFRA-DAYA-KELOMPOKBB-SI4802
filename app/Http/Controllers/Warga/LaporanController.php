@@ -65,15 +65,23 @@ class LaporanController extends Controller
     public function store(LaporanKerusakanRequest $request): RedirectResponse
     {
         try {
+            $wargaId = $this->resolveWargaId();
+
             $laporan = $this->laporanService->createLaporan(
-                auth()->id(),
+                $wargaId,
                 $request->validated(),
                 $request->file('foto_bukti_sebelum')
             );
 
+            if (auth()->check()) {
+                return redirect()
+                    ->route('warga.laporan.show', $laporan->id)
+                    ->with('success', "Laporan kerusakan berhasil dikirim dengan Nomor Tiket: {$laporan->nomor_tiket}.");
+            }
+
             return redirect()
-                ->route('warga.laporan.show', $laporan->id)
-                ->with('success', "Laporan kerusakan berhasil dikirim dengan Nomor Tiket: {$laporan->nomor_tiket}.");
+                ->route('tracking.publik', ['nomor_tiket' => $laporan->nomor_tiket])
+                ->with('success', "Laporan kerusakan berhasil dikirim dengan Nomor Tiket: {$laporan->nomor_tiket}. Simpan nomor tiket ini untuk melacak progres perbaikan.");
         } catch (\Throwable $e) {
             report($e);
 
@@ -82,6 +90,38 @@ class LaporanController extends Controller
                 ->withInput()
                 ->with('error', 'Terjadi kesalahan sistem saat menyimpan laporan. Berkas telah dibersihkan, silakan coba beberapa saat lagi.');
         }
+    }
+
+    /**
+     * Pastikan hanya pengguna tamu (belum login) atau warga terotentikasi yang dapat mengakses form pelaporan.
+     */
+    private function ensureGuestOrWarga(): void
+    {
+        if (auth()->check() && ! auth()->user()->isWarga()) {
+            abort(403, 'Akses ditolak. Hanya warga atau pelapor publik yang dapat mengakses halaman ini.');
+        }
+    }
+
+    /**
+     * Gunakan ID warga yang sedang login, atau akun sistem Warga Anonim untuk pelapor tanpa login.
+     */
+    private function resolveWargaId(): int
+    {
+        if (auth()->check()) {
+            return (int) auth()->id();
+        }
+
+        $anonim = User::firstOrCreate(
+            ['email' => 'anonim@infradaya.bandung.go.id'],
+            [
+                'name' => 'Warga Anonim',
+                'password' => Hash::make(Str::random(32)),
+                'role' => 'warga',
+                'is_active' => true,
+            ]
+        );
+
+        return (int) $anonim->id;
     }
 
     public function show(LaporanKerusakan $laporan): View
