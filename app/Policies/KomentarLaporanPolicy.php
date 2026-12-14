@@ -22,9 +22,7 @@ class KomentarLaporanPolicy
         }
 
         if ($user->isPetugas()) {
-            $disposisi = $laporan->disposisi;
-
-            return $disposisi !== null && (int) $disposisi->petugas_id === (int) $user->id;
+            return (int) ($laporan->disposisi?->petugas_id ?? 0) === (int) $user->id;
         }
 
         return false;
