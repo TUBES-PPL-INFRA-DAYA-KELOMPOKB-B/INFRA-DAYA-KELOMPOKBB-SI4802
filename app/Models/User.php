@@ -132,6 +132,77 @@ class User extends Authenticatable
         return static::where('role', 'admin')->where('is_active', true)->count() <= 1;
     }
 
+    /**
+     * Ringkasan atribut pengguna untuk pencatatan log audit.
+     */
+    public function auditSnapshot(): array
+    {
+        return $this->only(['name', 'email', 'phone', 'role', 'is_active']);
+    }
+
+    /**
+     * Ringkasan identitas pengguna sebelum penghapusan akun.
+     */
+    public function deletionSnapshot(): array
+    {
+        return ['id' => $this->id, ...$this->only(['name', 'email', 'role'])];
+    }
+
+    /**
+     * Memvalidasi aturan perubahan role: larangan mengubah role sendiri dan demosi Admin terakhir.
+     */
+    public function ensureCanChangeRole(string $newRole, ?int $actorId): void
+    {
+        if ($newRole === $this->role) {
+            return;
+        }
+
+        if ($actorId === $this->id) {
+            throw new \DomainException('Anda tidak dapat mengubah role akun Anda sendiri.');
+        }
+
+        if ($this->isLastActiveAdmin() && $newRole !== 'admin') {
+            throw new \DomainException('Tidak dapat menurunkan role Admin aktif terakhir. Sistem harus memiliki setidaknya satu Admin yang aktif.');
+        }
+    }
+
+    /**
+     * Memvalidasi aturan penonaktifan akun: larangan menonaktifkan diri sendiri dan Admin terakhir.
+     */
+    public function ensureCanDeactivate(?int $actorId, string $selfMessage = 'Anda tidak dapat menonaktifkan akun Anda sendiri.'): void
+    {
+        if ($actorId === $this->id) {
+            throw new \DomainException($selfMessage);
+        }
+
+        if ($this->is_active && $this->isLastActiveAdmin()) {
+            throw new \DomainException('Tidak dapat menonaktifkan Admin aktif terakhir. Sistem harus memiliki setidaknya satu Admin yang aktif.');
+        }
+    }
+
+    /**
+     * Membalikkan status aktif akun dan memperbarui timestamp penonaktifan.
+     */
+    public function toggleActivation(): bool
+    {
+        $oldStatus = $this->is_active;
+        $this->is_active = ! $oldStatus;
+        $this->deactivated_at = $this->is_active ? null : now();
+        $this->save();
+
+        return $oldStatus;
+    }
+
+    /**
+     * Memastikan akun belum memiliki riwayat transaksi sebelum dihapus permanen.
+     */
+    public function ensureDeletable(): void
+    {
+        if ($this->hasRelatedData()) {
+            throw new \DomainException('Pengguna tidak dapat dihapus karena memiliki riwayat transaksi laporan atau penugasan terkait dan hanya dapat dinonaktifkan.');
+        }
+    }
+
     public function scopePetugasAktif($query)
     {
         return $query->where('role', 'petugas')->where('is_active', true);
