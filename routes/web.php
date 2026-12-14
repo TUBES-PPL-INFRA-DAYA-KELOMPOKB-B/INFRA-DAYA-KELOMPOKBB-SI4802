@@ -6,23 +6,27 @@ use App\Http\Controllers\Admin\KecamatanController;
 use App\Http\Controllers\Admin\KelurahanController;
 use App\Http\Controllers\Admin\PetugasController;
 use App\Http\Controllers\Admin\RekapController;
-// use App\Http\Controllers\Admin\SuratTugasController;
+use App\Http\Controllers\Admin\RekapKategoriController;
+use App\Http\Controllers\Admin\SuratTugasController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\UserLogController;
 use App\Http\Controllers\Admin\VerifikasiController;
 use App\Http\Controllers\Api\WilayahController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Pimpinan\SlaController as PimpinanSlaController;
+use App\Http\Controllers\Pimpinan\SlaStandarController as PimpinanSlaStandarController;
 use App\Http\Controllers\KomentarController;
 use App\Http\Controllers\NotifikasiController;
 use App\Http\Controllers\Petugas\TugasController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\Publik\LaporanPublikController;
 use App\Http\Controllers\Publik\PetaPublikController;
 use App\Http\Controllers\Publik\TrackingController;
 use App\Http\Controllers\StorageFileController;
 use App\Http\Controllers\Warga\LaporanController;
+use App\Http\Controllers\KomentarLaporanController;
 use App\Http\Controllers\Warga\NotifikasiController as WargaNotifikasiController;
-use App\Http\Controllers\Warga\UmpanBalikController;
-use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Warga\PenilaianController;
 
 /*
 |--------------------------------------------------------------------------
@@ -35,7 +39,13 @@ Route::get('/', function () {
     return view('welcome');
 })->name('home');
 
-Route::get('/peta-publik', [PetaPublikController::class, 'index'])
+// Daftar Laporan Publik
+Route::get('/laporan-publik', [LaporanPublikController::class, 'index'])
+    ->name('laporan.publik.index');
+
+// Detail Laporan Publik
+Route::get('/laporan-publik/{laporan}', [LaporanPublikController::class, 'show'])
+    ->name('laporan.publik.show');Route::get('/peta-publik', [PetaPublikController::class, 'index'])
     ->name('peta.publik');
 
 Route::get('/api/peta-publik/markers', [PetaPublikController::class, 'markers'])
@@ -68,6 +78,22 @@ Route::prefix('warga')->name('warga.')->group(function () {
 
 // Profil Pengguna dan Route Terotentikasi
 Route::middleware('auth')->group(function () {
+    // PBI-34: Endpoint JSON Grafik Tren per Periode (khusus Admin DSDABM & Pimpinan)
+    Route::middleware('role:admin,pimpinan')
+        ->get('/dashboard/grafik-tren', [DashboardController::class, 'trendData'])
+        ->name('dashboard.grafik-tren');
+
+    // PBI-35: Endpoint JSON Tabel Ranking Kecamatan (khusus Admin DSDABM & Pimpinan)
+    Route::middleware('role:admin,pimpinan')
+        ->get('/dashboard/ranking-kecamatan', [DashboardController::class, 'rankingKecamatanData'])
+        ->name('dashboard.ranking-kecamatan');
+
+    // PBI-36: Endpoint JSON Indikator KPI Dinas (khusus Admin DSDABM & Pimpinan)
+    Route::middleware('role:admin,pimpinan')
+        ->get('/dashboard/kpi-dinas', [DashboardController::class, 'kpiDinasData'])
+        ->name('dashboard.kpi-dinas');
+
+    // Profil Pengguna
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
@@ -77,10 +103,11 @@ Route::middleware('auth')->group(function () {
     Route::get('/notifikasi/{notifikasi}/baca', [NotifikasiController::class, 'baca'])->name('notifikasi.baca');
     Route::post('/notifikasi/tandai-semua', [NotifikasiController::class, 'tandaiSemuaDibaca'])->name('notifikasi.tandai-semua');
 
-    // PBI-23: Kolom Komentar Interaktif
-    Route::post('/laporan/{laporan}/komentar', [KomentarController::class, 'store'])->name('laporan.komentar.store');
+    // PBI-29: Kolom Komentar Laporan (Multi-peran: Warga Pelapor, Admin DSDABM, Petugas Lapangan)
+    Route::get('/laporan/{laporan}/komentar', [KomentarLaporanController::class, 'show'])->name('laporan.komentar.show');
+    Route::post('/laporan/{laporan}/komentar', [KomentarLaporanController::class, 'store'])->name('laporan.komentar.store');
 
-    // Route Warga Terotentikasi (Riwayat, Edit, Pembatalan, Umpan Balik)
+    // Route Warga Terotentikasi (Riwayat, Edit, Pembatalan, Penilaian, dan Notifikasi)
     Route::middleware('role:warga')->prefix('warga')->name('warga.')->group(function () {
         Route::get('/laporan-saya', [LaporanController::class, 'index'])->name('laporan.saya');
         Route::get('/laporan/{laporan}', [LaporanController::class, 'show'])->name('laporan.show');
@@ -89,6 +116,10 @@ Route::middleware('auth')->group(function () {
         Route::delete('/laporan/{laporan}', [LaporanController::class, 'destroy'])->name('laporan.destroy');
         Route::post('/laporan/{laporan}/batal', [LaporanController::class, 'destroy'])->name('laporan.batal');
         Route::post('/laporan/{laporan}/umpan-balik', [UmpanBalikController::class, 'store'])->name('laporan.umpan-balik');
+
+        // PBI-30: Penilaian Hasil Perbaikan (Rating & Ulasan)
+        Route::get('/laporan/{laporan}/penilaian', [PenilaianController::class, 'show'])->name('laporan.penilaian');
+        Route::post('/laporan/{laporan}/penilaian', [PenilaianController::class, 'store'])->name('laporan.penilaian.store');
 
         // PBI-28: Sistem Notifikasi Status Laporan
         Route::get('/notifikasi', [WargaNotifikasiController::class, 'index'])->name('notifikasi.index');
@@ -178,13 +209,20 @@ Route::middleware('auth')->group(function () {
             Route::get('/disposisi/{id}/pdf', [DisposisiController::class, 'cetakPdf'])
                 ->name('disposisi.pdf');
 
-            // PBI-18: Pencetakan Surat Tugas (IFD-17) - Pending controller
-            // Route::get('/surat-tugas', [SuratTugasController::class, 'index'])->name('surat-tugas.index');
-            // Route::get('/surat-tugas/{id}', [SuratTugasController::class, 'show'])->name('surat-tugas.show');
-            // Route::get('/surat-tugas/{id}/pdf', [SuratTugasController::class, 'pdf'])->name('surat-tugas.pdf');
-            // Route::get('/surat-tugas/{id}/cetak', [SuratTugasController::class, 'cetak'])->name('surat-tugas.cetak');
+            // PBI-18: Pencetakan Surat Tugas (IFD-17)
+Route::get('/surat-tugas', [SuratTugasController::class, 'index'])
+    ->name('surat-tugas.index');
 
-            // Fase 11: Rekapitulasi Data & Ekspor
+Route::get('/surat-tugas/{id}', [SuratTugasController::class, 'show'])
+    ->name('surat-tugas.show');
+
+Route::get('/surat-tugas/{id}/pdf', [SuratTugasController::class, 'pdf'])
+    ->name('surat-tugas.pdf');
+
+Route::get('/surat-tugas/{id}/cetak', [SuratTugasController::class, 'cetak'])
+    ->name('surat-tugas.cetak');
+
+            // Fase 11 & PBI-37: Rekap Laporan Periodik & Ekspor
             Route::get('/rekap', [RekapController::class, 'index'])
                 ->name('rekap.index');
 
@@ -193,6 +231,19 @@ Route::middleware('auth')->group(function () {
 
             Route::get('/rekap/pdf', [RekapController::class, 'exportPdf'])
                 ->name('rekap.pdf');
+
+            Route::get('/rekap/ekspor', [RekapController::class, 'ekspor'])
+                ->name('rekap.ekspor');
+
+            Route::get('/rekap/{id}', [RekapController::class, 'show'])
+                ->name('rekap.show');
+
+            // PBI-39: Rekapitulasi per Kategori (IFD-40)
+            Route::get('/rekap-kategori', [RekapKategoriController::class, 'index'])
+                ->name('rekap-kategori.index');
+
+            Route::get('/rekap-kategori/{kategori}', [RekapKategoriController::class, 'show'])
+                ->name('rekap-kategori.show');
         });
 
     // Route Petugas Lapangan (PBI-19, PBI-20, PBI-21)
@@ -223,6 +274,18 @@ Route::middleware('auth')->group(function () {
                 ->name('tugas.complete');
         });
 
+    // PBI-31, PBI-32, PBI-33: Dashboard SLA (Admin DSDABM & Pimpinan sesuai PRD Bagian 5 & 9.1)
+    Route::middleware('role:admin,pimpinan')->group(function () {
+        Route::get('/sla', [PimpinanSlaController::class, 'index'])->name('sla.index');
+        Route::get('/sla/data', [PimpinanSlaController::class, 'data'])->name('sla.data');
+        Route::get('/sla/standar', [PimpinanSlaStandarController::class, 'index'])->name('sla.standar.index');
+    });
+
+    // PBI-33: Simpan perubahan standar target waktu SLA (khusus Admin DSDABM)
+    Route::middleware('role:admin')->group(function () {
+        Route::put('/sla/standar', [PimpinanSlaStandarController::class, 'update'])->name('sla.standar.update');
+    });
+
     // Route Pimpinan Eksekutif
     Route::middleware('role:pimpinan,admin')
         ->prefix('pimpinan')
@@ -232,7 +295,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/dashboard', [DashboardController::class, 'index'])
                 ->name('dashboard');
 
-            Route::get('/sla', [DashboardController::class, 'index'])
+            Route::get('/sla', [PimpinanSlaController::class, 'index'])
                 ->name('sla.index');
 
             Route::get('/peta', [PetaPublikController::class, 'index'])
@@ -246,6 +309,19 @@ Route::middleware('auth')->group(function () {
 
             Route::get('/rekap/pdf', [RekapController::class, 'exportPdf'])
                 ->name('rekap.pdf');
+
+            Route::get('/rekap/ekspor', [RekapController::class, 'ekspor'])
+                ->name('rekap.ekspor');
+
+            Route::get('/rekap/{id}', [RekapController::class, 'show'])
+                ->name('rekap.show');
+
+            // PBI-39: Rekapitulasi per Kategori (IFD-40)
+            Route::get('/rekap-kategori', [RekapKategoriController::class, 'index'])
+                ->name('rekap-kategori.index');
+
+            Route::get('/rekap-kategori/{kategori}', [RekapKategoriController::class, 'show'])
+                ->name('rekap-kategori.show');
         });
 });
 

@@ -1,7 +1,8 @@
 @props(['laporan'])
 
 @php
-    $canAccessComments = auth()->check() && auth()->user()->can('viewAnyForLaporan', [\App\Models\Komentar::class, $laporan]);
+    $hasKomentarTable = \Illuminate\Support\Facades\Schema::hasTable('komentar') && method_exists($laporan, 'komentar');
+    $canAccessComments = $hasKomentarTable && auth()->check() && auth()->user()->can('viewAnyForLaporan', [\App\Models\Komentar::class, $laporan]);
     $komentarList = $canAccessComments
         ? $laporan->komentar()->with('user')->orderBy('created_at', 'asc')->get()
         : collect();

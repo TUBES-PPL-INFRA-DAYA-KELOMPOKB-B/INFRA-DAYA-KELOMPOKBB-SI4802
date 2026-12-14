@@ -24,10 +24,15 @@
             </div>
 
             <!-- Action buttons (Ubah / Batal jika status menunggu) -->
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
                 <a href="{{ route('warga.laporan.saya') }}" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-sm font-medium transition-colors">
                     Kembali
                 </a>
+                @if($laporan->status === 'selesai')
+                    <a href="{{ route('warga.laporan.penilaian', $laporan->id) }}" dusk="btn-beri-penilaian" class="px-4 py-2 bg-[#1F3A5F] hover:bg-[#172c48] text-white rounded-xl text-sm font-bold transition-colors shadow-xs">
+                        {{ $laporan->umpanBalik ? 'Lihat Penilaian' : 'Beri penilaian' }}
+                    </a>
+                @endif
                 @if($laporan->canBeModifiedByWarga())
                     <a href="{{ route('warga.laporan.edit', $laporan->id) }}" dusk="btn-edit-laporan" class="px-4 py-2 bg-[#0E7C86] hover:bg-[#0b636b] text-white rounded-xl text-sm font-medium transition-colors">
                         Ubah Laporan
@@ -340,12 +345,23 @@
 
             <!-- Kolom Kanan: Status Timeline & Metadata -->
             <div class="space-y-6">
+                @if (\Illuminate\Support\Facades\Route::has('laporan.upvote.store') && method_exists($laporan, 'upvotes'))
+                    <x-card class="p-6 space-y-3">
+                        <h2 class="text-base font-bold text-slate-800 border-b border-slate-100 pb-2">Dukungan Masyarakat</h2>
+                        <x-upvote-button :laporan="$laporan" compact />
+                    </x-card>
+                @endif
+
                 <x-card class="p-6 space-y-4">
                     <h2 class="text-base font-bold text-slate-800 border-b border-slate-100 pb-2">Informasi Wilayah</h2>
                     <div class="text-xs space-y-2.5">
                         <div>
                             <span class="text-slate-400 block">Kategori Infrastruktur:</span>
                             <span class="font-semibold text-slate-800 text-sm">{{ $laporan->kategori->nama_kategori }}</span>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 block">Tingkat Keparahan / Prioritas:</span>
+                            <span class="font-semibold text-slate-800 capitalize">{{ ucfirst($laporan->prioritas ?? ($laporan->kategori->tingkat_keparahan_default ?? 'Sedang')) }}</span>
                         </div>
                         <div>
                             <span class="text-slate-400 block">Kecamatan:</span>

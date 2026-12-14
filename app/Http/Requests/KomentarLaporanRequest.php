@@ -2,10 +2,13 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\SanitizesInput;
 use Illuminate\Foundation\Http\FormRequest;
 
 class KomentarLaporanRequest extends FormRequest
 {
+    use SanitizesInput;
+
     public function authorize(): bool
     {
         return auth()->check();
@@ -16,13 +19,7 @@ class KomentarLaporanRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
-        $raw = (string) $this->input('isi_komentar', '');
-        $cleaned = preg_replace('#<(script|style)\b[^>]*>.*?</\1>#is', '', $raw) ?? '';
-        $cleaned = trim(strip_tags($cleaned));
-
-        $this->merge([
-            'isi_komentar' => $cleaned,
-        ]);
+        $this->sanitizeFields(['isi_komentar']);
     }
 
     /**

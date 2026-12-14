@@ -3,8 +3,10 @@
 namespace App\Services;
 
 use App\Models\KategoriInfrastruktur;
+use App\Models\SlaStandar;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 
 class KategoriService
 {
@@ -58,7 +60,20 @@ class KategoriService
             $data['tingkat_keparahan_default'] = KategoriInfrastruktur::getTingkatFromBobot((int) $data['bobot_prioritas']);
         }
 
-        return KategoriInfrastruktur::create($data);
+        return DB::transaction(function () use ($data): KategoriInfrastruktur {
+            $kategori = KategoriInfrastruktur::create($data);
+
+            // PBI-33 (KF-33.3): Setiap kategori baru otomatis memperoleh pasangan target SLA default sistem
+            SlaStandar::firstOrCreate(
+                ['kategori_id' => $kategori->id],
+                [
+                    'target_respon_jam' => SlaStandar::DEFAULT_TARGET_RESPON_JAM,
+                    'target_selesai_jam' => SlaStandar::DEFAULT_TARGET_SELESAI_JAM,
+                ]
+            );
+
+            return $kategori;
+        });
     }
 
     public function updateKategori(int $id, array $data): KategoriInfrastruktur

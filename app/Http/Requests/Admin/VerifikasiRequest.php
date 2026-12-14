@@ -2,18 +2,12 @@
 
 namespace App\Http\Requests\Admin;
 
-use Illuminate\Foundation\Http\FormRequest;
+use App\Http\Requests\AdminRequest;
 
-class VerifikasiRequest extends FormRequest
+class VerifikasiRequest extends AdminRequest
 {
-    public function authorize(): bool
-    {
-        return auth()->check() && auth()->user()->isAdmin();
-    }
-
     public function rules(): array
     {
-        // Setujui / Terima Aduan
         if ($this->routeIs('admin.verifikasi.setujui')) {
             return [
                 'prioritas' => ['nullable', 'in:rendah,sedang,tinggi'],
@@ -21,14 +15,12 @@ class VerifikasiRequest extends FormRequest
             ];
         }
 
-        // Prioritas mandiri
         if ($this->routeIs('admin.verifikasi.prioritas')) {
             return [
                 'prioritas' => ['required', 'in:rendah,sedang,tinggi'],
             ];
         }
 
-        // admin.verifikasi.tolak
         return [
             'alasan_penolakan' => ['required', 'string', 'min:10', 'max:1000'],
         ];
