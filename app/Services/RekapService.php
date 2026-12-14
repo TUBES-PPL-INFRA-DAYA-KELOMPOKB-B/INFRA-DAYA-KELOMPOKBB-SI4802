@@ -18,18 +18,10 @@ class RekapService
 
     public const PER_PAGE = 20;
 
-    /**
-     * Format dokumen ekspor yang diizinkan pada PBI-38.
-     *
-     * @var list<string>
-     */
+    /** @var list<string> */
     public const EXPORT_FORMATS = ['pdf', 'xlsx'];
 
-    /**
-     * Pemetaan status baku laporan yang masuk dalam rekapitulasi PBI-37 & PBI-38.
-     *
-     * @var list<string>
-     */
+    /** @var list<string> */
     public const VALID_STATUSES = [
         'menunggu_verifikasi',
         'diproses',
@@ -37,16 +29,50 @@ class RekapService
         'ditolak',
     ];
 
-    /**
-     * Label baku bahasa Indonesia untuk status laporan.
-     *
-     * @var array<string, string>
-     */
+    /** @var array<string, string> */
     public const STATUS_LABELS = [
         'menunggu_verifikasi' => 'Menunggu Verifikasi',
         'diproses' => 'Diproses',
         'selesai' => 'Selesai',
         'ditolak' => 'Ditolak',
+    ];
+
+    /** @var list<string> */
+    private const PREVIEW_COLUMNS = [
+        'laporan_kerusakan.id',
+        'laporan_kerusakan.nomor_tiket',
+        'laporan_kerusakan.kategori_id',
+        'laporan_kerusakan.kelurahan_id',
+        'laporan_kerusakan.judul',
+        'laporan_kerusakan.status',
+        'laporan_kerusakan.prioritas',
+        'laporan_kerusakan.created_at',
+        'laporan_kerusakan.updated_at',
+    ];
+
+    /** @var list<string> */
+    private const EXPORT_COLUMNS = [
+        'laporan_kerusakan.id',
+        'laporan_kerusakan.nomor_tiket',
+        'laporan_kerusakan.kategori_id',
+        'laporan_kerusakan.kelurahan_id',
+        'laporan_kerusakan.judul',
+        'laporan_kerusakan.status',
+        'laporan_kerusakan.created_at',
+    ];
+
+    /** @var list<string> */
+    private const DETAIL_COLUMNS = [
+        'id', 'nomor_tiket', 'kelurahan_id', 'kategori_id', 'judul', 'deskripsi_kondisi',
+        'latitude', 'longitude', 'foto_bukti_sebelum', 'foto_bukti_sesudah', 'status',
+        'prioritas', 'alasan_penolakan', 'catatan_perbaikan', 'selesai_at', 'created_at', 'updated_at',
+    ];
+
+    /** @var list<string> */
+    private const BASE_RELATIONS = [
+        'kategori:id,nama_kategori',
+        'kelurahan:id,kecamatan_id,nama_kelurahan',
+        'kelurahan.kecamatan:id,nama_kecamatan',
     ];
 
     /**
@@ -88,57 +114,42 @@ class RekapService
     /**
      * Memvalidasi dan menentukan periode tanggal mulai dan tanggal akhir.
      *
-     * @return array{
-     *     valid: bool,
-     *     errors: array<string, string>,
-     *     tanggal_mulai: ?string,
-     *     tanggal_akhir: ?string
-     * }
+     * @return array{valid: bool, errors: array<string, string>, tanggal_mulai: ?string, tanggal_akhir: ?string}
      */
     public function validatePeriodInput(mixed $tanggalMulai, mixed $tanggalAkhir, bool $hasExplicitInput): array
     {
         if (! $hasExplicitInput) {
             $default = $this->getDefaultPeriod();
 
-            return [
-                'valid' => true,
-                'errors' => [],
-                'tanggal_mulai' => $default['tanggal_mulai'],
-                'tanggal_akhir' => $default['tanggal_akhir'],
-            ];
+            return ['valid' => true, 'errors' => [], ...$default];
         }
 
-        $startStr = is_string($tanggalMulai) ? trim($tanggalMulai) : '';
-        $endStr = is_string($tanggalAkhir) ? trim($tanggalAkhir) : '';
         $errors = [];
+        [$startStr, $startError] = $this->validateDateField($tanggalMulai, 'Tanggal mulai');
+        [$endStr, $endError] = $this->validateDateField($tanggalAkhir, 'Tanggal akhir');
 
-        if ($startStr === '') {
-            $errors['tanggal_mulai'] = 'Tanggal mulai wajib diisi.';
-        } elseif (! $this->isValidCalendarDate($startStr)) {
-            $errors['tanggal_mulai'] = 'Format atau nilai tanggal mulai tidak valid.';
+        if ($startError !== null) {
+            $errors['tanggal_mulai'] = $startError;
         }
-
-        if ($endStr === '') {
-            $errors['tanggal_akhir'] = 'Tanggal akhir wajib diisi.';
-        } elseif (! $this->isValidCalendarDate($endStr)) {
-            $errors['tanggal_akhir'] = 'Format atau nilai tanggal akhir tidak valid.';
+        if ($endError !== null) {
+            $errors['tanggal_akhir'] = $endError;
         }
-
         if ($errors === [] && $startStr > $endStr) {
             $errors['tanggal_mulai'] = 'Tanggal mulai tidak boleh melebihi tanggal akhir.';
         }
 
+        $isValid = $errors === [];
+
         return [
-            'valid' => $errors === [],
+            'valid' => $isValid,
             'errors' => $errors,
-            'tanggal_mulai' => $errors === [] ? $startStr : null,
-            'tanggal_akhir' => $errors === [] ? $endStr : null,
+            'tanggal_mulai' => $isValid ? $startStr : null,
+            'tanggal_akhir' => $isValid ? $endStr : null,
         ];
     }
 
     /**
-     * Membentuk batas waktu [batas_awal, batas_akhir_eksklusif) dalam WIB
-     * dan mengonversinya ke zona waktu penyimpanan (default: config app.timezone).
+     * Membentuk batas waktu [batas_awal, batas_akhir_eksklusif) dalam WIB dan zona waktu penyimpanan.
      *
      * @return array{
      *     start_wib: CarbonImmutable,
@@ -149,15 +160,11 @@ class RekapService
      *     end_exclusive_sql: string
      * }
      */
-    public function buildPeriodBoundaries(
-        string $tanggalMulai,
-        string $tanggalAkhir,
-        ?string $storageTimezone = null
-    ): array {
-        $targetTimezone = $storageTimezone ?: config('app.timezone', 'UTC');
-
-        $startWib = CarbonImmutable::createFromFormat('Y-m-d H:i:s', "{$tanggalMulai} 00:00:00", self::WIB_TIMEZONE);
-        $endExclusiveWib = CarbonImmutable::createFromFormat('Y-m-d H:i:s', "{$tanggalAkhir} 00:00:00", self::WIB_TIMEZONE)->addDay();
+    public function buildPeriodBoundaries(string $tanggalMulai, string $tanggalAkhir, ?string $storageTimezone = null): array
+    {
+        $targetTimezone = $this->resolveStorageTimezone($storageTimezone);
+        $startWib = $this->parseWibStartOfDay($tanggalMulai);
+        $endExclusiveWib = $this->parseWibStartOfDay($tanggalAkhir)->addDay();
 
         $startStorage = $startWib->setTimezone($targetTimezone);
         $endExclusiveStorage = $endExclusiveWib->setTimezone($targetTimezone);
@@ -174,24 +181,18 @@ class RekapService
 
     /**
      * Menghitung persentase penyelesaian: (Selesai / Total) * 100%, maksimal 2 desimal.
-     * Mengembalikan null jika total laporan 0.
      */
     public function calculateCompletionPercentage(int $selesai, int $total): ?float
     {
-        if ($total <= 0) {
-            return null;
-        }
-
-        return round(($selesai / $total) * 100, 2);
+        return $total <= 0 ? null : round(($selesai / $total) * 100, 2);
     }
 
     /**
-     * Memformat persentase penyelesaian untuk tampilan (maksimal 2 angka desimal atau "—" jika total nol).
+     * Memformat persentase penyelesaian untuk tampilan (atau "—" jika total nol).
      */
     public function formatCompletionPercentage(int $selesai, int $total): string
     {
         $percentage = $this->calculateCompletionPercentage($selesai, $total);
-
         if ($percentage === null) {
             return '—';
         }
@@ -212,7 +213,6 @@ class RekapService
         if ($tanggalMulai === $tanggalAkhir) {
             return $start->translatedFormat('j F Y').' (WIB)';
         }
-
         if ($start->year === $end->year && $start->month === $end->month) {
             return $start->translatedFormat('j').'–'.$end->translatedFormat('j F Y').' (WIB)';
         }
@@ -229,67 +229,9 @@ class RekapService
     {
         $query = LaporanKerusakan::query();
 
-        // Filter rentang periode berdasarkan created_at (WIB -> storage timezone)
-        if (! empty($filters['tanggal_mulai']) && ! empty($filters['tanggal_akhir'])) {
-            $bounds = $this->buildPeriodBoundaries(
-                (string) $filters['tanggal_mulai'],
-                (string) $filters['tanggal_akhir'],
-                $storageTimezone
-            );
-            $query->where('laporan_kerusakan.created_at', '>=', $bounds['start_sql'])
-                ->where('laporan_kerusakan.created_at', '<', $bounds['end_exclusive_sql']);
-        } elseif (! empty($filters['tanggal_mulai'])) {
-            $targetTimezone = $storageTimezone ?: config('app.timezone', 'UTC');
-            $startStorage = CarbonImmutable::createFromFormat('Y-m-d H:i:s', "{$filters['tanggal_mulai']} 00:00:00", self::WIB_TIMEZONE)
-                ->setTimezone($targetTimezone)
-                ->format('Y-m-d H:i:s');
-            $query->where('laporan_kerusakan.created_at', '>=', $startStorage);
-        } elseif (! empty($filters['tanggal_akhir'])) {
-            $targetTimezone = $storageTimezone ?: config('app.timezone', 'UTC');
-            $endExclusiveStorage = CarbonImmutable::createFromFormat('Y-m-d H:i:s', "{$filters['tanggal_akhir']} 00:00:00", self::WIB_TIMEZONE)
-                ->addDay()
-                ->setTimezone($targetTimezone)
-                ->format('Y-m-d H:i:s');
-            $query->where('laporan_kerusakan.created_at', '<', $endExclusiveStorage);
-        }
-
-        // Batasi pada kelompok status yang berlaku agar total = penjumlahan kelompok status (AC37-08, AC37-09)
-        if (! empty($filters['status'])) {
-            $query->where('laporan_kerusakan.status', $filters['status']);
-        } else {
-            $query->whereIn('laporan_kerusakan.status', self::VALID_STATUSES);
-        }
-
-        // Filter opsional tambahan (dipertahankan untuk kompatibilitas ekspor & filter lanjutan)
-        if (! empty($filters['kecamatan_id'])) {
-            $query->whereHas('kelurahan', function (Builder $q) use ($filters) {
-                $q->where('kecamatan_id', $filters['kecamatan_id']);
-            });
-        }
-
-        if (! empty($filters['kelurahan_id'])) {
-            $query->where('laporan_kerusakan.kelurahan_id', $filters['kelurahan_id']);
-        }
-
-        if (! empty($filters['kategori_id'])) {
-            $query->where('laporan_kerusakan.kategori_id', $filters['kategori_id']);
-        }
-
-        if (! empty($filters['prioritas'])) {
-            $query->where('laporan_kerusakan.prioritas', $filters['prioritas']);
-        }
-
-        if (! empty($filters['search'])) {
-            $search = trim((string) $filters['search']);
-            $query->where(function (Builder $q) use ($search) {
-                $q->where('laporan_kerusakan.nomor_tiket', 'like', "%{$search}%")
-                    ->orWhere('laporan_kerusakan.judul', 'like', "%{$search}%")
-                    ->orWhere('laporan_kerusakan.deskripsi_kondisi', 'like', "%{$search}%")
-                    ->orWhereHas('warga', function (Builder $w) use ($search) {
-                        $w->where('name', 'like', "%{$search}%");
-                    });
-            });
-        }
+        $this->applyPeriodFilter($query, $filters['tanggal_mulai'] ?? null, $filters['tanggal_akhir'] ?? null, $storageTimezone);
+        $this->applyStatusFilter($query, $filters['status'] ?? null);
+        $this->applyOptionalFilters($query, $filters);
 
         return $query;
     }
@@ -302,39 +244,20 @@ class RekapService
     public function buildQuery(array $filters = []): Builder
     {
         return $this->buildBaseQuery($filters)
-            ->with([
+            ->with(array_merge(self::BASE_RELATIONS, [
                 'warga:id,name,email,phone',
-                'kelurahan:id,kecamatan_id,nama_kelurahan',
-                'kelurahan.kecamatan:id,nama_kecamatan',
-                'kategori:id,nama_kategori',
                 'disposisi:id,laporan_id,petugas_id,nomor_surat_tugas,status_penugasan',
                 'disposisi.petugas:id,name',
                 'umpanBalik:id,laporan_id,rating,komentar',
-            ])
+            ]))
             ->orderBy('laporan_kerusakan.created_at', 'desc')
             ->orderBy('laporan_kerusakan.id', 'desc');
     }
 
     /**
      * Mengambil data rekap periodik (ringkasan + tabel terpaginasi) dalam satu pemuatan konsisten (AC37-20).
-     * Tidak memuat kolom sensitif akun pengguna (AC37-24).
      *
      * @param  array<string, mixed>  $filters
-     * @return array{
-     *     redirect_to_page: ?int,
-     *     stats: array{
-     *         total: int,
-     *         menunggu: int,
-     *         diproses: int,
-     *         selesai: int,
-     *         ditolak: int,
-     *         persentase_penyelesaian: ?float,
-     *         persentase_label: string,
-     *         avg_rating: float
-     *     },
-     *     laporanList: ?LengthAwarePaginator,
-     *     updatedAtWib: CarbonImmutable
-     * }
      */
     public function getRekapData(
         array $filters = [],
@@ -343,80 +266,26 @@ class RekapService
         ?string $storageTimezone = null
     ): array {
         $baseQuery = $this->buildBaseQuery($filters, $storageTimezone);
+        $counts = $this->aggregateStatusCounts($baseQuery);
+        $lastPage = max(1, (int) ceil($counts['total'] / $perPage));
 
-        // Hitung agregasi seluruh status dalam periode aktif (termasuk laporan dengan relasi hilang)
-        $statusCounts = (clone $baseQuery)
-            ->selectRaw('laporan_kerusakan.status, COUNT(*) as aggregate')
-            ->groupBy('laporan_kerusakan.status')
-            ->pluck('aggregate', 'status');
-
-        $menunggu = (int) ($statusCounts['menunggu_verifikasi'] ?? 0);
-        $diproses = (int) ($statusCounts['diproses'] ?? 0);
-        $selesai = (int) ($statusCounts['selesai'] ?? 0);
-        $ditolak = (int) ($statusCounts['ditolak'] ?? 0);
-        $total = $menunggu + $diproses + $selesai + $ditolak;
-
-        $lastPage = max(1, (int) ceil($total / $perPage));
         if ($page > $lastPage) {
             return [
                 'redirect_to_page' => $lastPage,
-                'stats' => [
-                    'total' => $total,
-                    'menunggu' => $menunggu,
-                    'diproses' => $diproses,
-                    'selesai' => $selesai,
-                    'ditolak' => $ditolak,
-                    'persentase_penyelesaian' => $this->calculateCompletionPercentage($selesai, $total),
-                    'persentase_label' => $this->formatCompletionPercentage($selesai, $total),
-                    'avg_rating' => 0.0,
-                ],
+                'stats' => $this->buildStatsSummary($counts, 0.0),
                 'laporanList' => null,
                 'updatedAtWib' => CarbonImmutable::now(self::WIB_TIMEZONE),
             ];
         }
 
-        // Hitung rata-rata rating kepuasan warga tanpa memuat data kredensial akun
-        $filteredIdsQuery = (clone $baseQuery)->select('laporan_kerusakan.id');
-        $avgRatingRaw = UmpanBalik::query()
-            ->whereIn('laporan_id', $filteredIdsQuery)
-            ->avg('rating');
-        $avgRating = $avgRatingRaw !== null ? round((float) $avgRatingRaw, 1) : 0.0;
-
-        // Ambil baris halaman aktif dengan urutan created_at DESC, id DESC dan kolom aman (AC37-13, AC37-24)
-        $laporanList = (clone $baseQuery)
-            ->select([
-                'laporan_kerusakan.id',
-                'laporan_kerusakan.nomor_tiket',
-                'laporan_kerusakan.kategori_id',
-                'laporan_kerusakan.kelurahan_id',
-                'laporan_kerusakan.judul',
-                'laporan_kerusakan.status',
-                'laporan_kerusakan.prioritas',
-                'laporan_kerusakan.created_at',
-                'laporan_kerusakan.updated_at',
-            ])
-            ->with([
-                'kategori:id,nama_kategori',
-                'kelurahan:id,kecamatan_id,nama_kelurahan',
-                'kelurahan.kecamatan:id,nama_kecamatan',
-            ])
-            ->orderBy('laporan_kerusakan.created_at', 'desc')
-            ->orderBy('laporan_kerusakan.id', 'desc')
+        $avgRating = $this->calculateAverageRating($baseQuery);
+        $laporanList = $this->applyPreviewProjection(clone $baseQuery, self::PREVIEW_COLUMNS)
             ->paginate($perPage, ['laporan_kerusakan.*'], 'page', $page)
             ->withQueryString();
 
         return [
             'redirect_to_page' => null,
-            'stats' => [
-                'total' => $total,
-                'menunggu' => $menunggu,
-                'diproses' => $diproses,
-                'selesai' => $selesai,
-                'ditolak' => $ditolak,
-                'persentase_penyelesaian' => $this->calculateCompletionPercentage($selesai, $total),
-                'persentase_label' => $this->formatCompletionPercentage($selesai, $total),
-                'avg_rating' => $avgRating,
-            ],
+            'stats' => $this->buildStatsSummary($counts, $avgRating),
             'laporanList' => $laporanList,
             'updatedAtWib' => CarbonImmutable::now(self::WIB_TIMEZONE),
         ];
@@ -428,35 +297,14 @@ class RekapService
     public function findLaporanDetail(int $id): ?LaporanKerusakan
     {
         return LaporanKerusakan::query()
-            ->select([
-                'id',
-                'nomor_tiket',
-                'kelurahan_id',
-                'kategori_id',
-                'judul',
-                'deskripsi_kondisi',
-                'latitude',
-                'longitude',
-                'foto_bukti_sebelum',
-                'foto_bukti_sesudah',
-                'status',
-                'prioritas',
-                'alasan_penolakan',
-                'catatan_perbaikan',
-                'selesai_at',
-                'created_at',
-                'updated_at',
-            ])
-            ->with([
-                'kategori:id,nama_kategori',
-                'kelurahan:id,kecamatan_id,nama_kelurahan',
-                'kelurahan.kecamatan:id,nama_kecamatan',
+            ->select(self::DETAIL_COLUMNS)
+            ->with(array_merge(self::BASE_RELATIONS, [
                 'riwayatStatus:id,laporan_id,user_id,status,keterangan,created_at',
                 'riwayatStatus.user:id,name,role',
                 'disposisi:id,laporan_id,petugas_id,nomor_surat_tugas,status_penugasan,tanggal_disposisi,tenggat_waktu',
                 'disposisi.petugas:id,name',
                 'umpanBalik:id,laporan_id,rating,kecepatan_penanganan,kualitas_perbaikan,komentar,created_at',
-            ])
+            ]))
             ->find($id);
     }
 
@@ -489,9 +337,7 @@ class RekapService
      */
     public function getSummaryStats(array $filters = []): array
     {
-        $rekapData = $this->getRekapData($filters, 1, self::PER_PAGE);
-
-        return $rekapData['stats'];
+        return $this->getRekapData($filters, 1, self::PER_PAGE)['stats'];
     }
 
     /**
@@ -521,19 +367,8 @@ class RekapService
 
     /**
      * Memvalidasi parameter ekspor PBI-38 di sisi server secara ketat (AC38-05, AC38-06).
-     * ID kategori/kecamatan yang tidak tersedia ditolak tanpa diubah menjadi Semua.
      *
-     * @return array{
-     *     valid: bool,
-     *     errors: array<string, string>,
-     *     params: array{
-     *         tanggal_mulai: ?string,
-     *         tanggal_akhir: ?string,
-     *         kategori_id: ?int,
-     *         kecamatan_id: ?int,
-     *         format: ?string
-     *     }
-     * }
+     * @return array{valid: bool, errors: array<string, string>, params: array<string, mixed>}
      */
     public function validateExportParameters(
         mixed $tanggalMulai,
@@ -545,44 +380,27 @@ class RekapService
         $period = $this->validatePeriodInput($tanggalMulai, $tanggalAkhir, true);
         $errors = $period['errors'];
 
-        $resolvedKategoriId = null;
-        $kategoriRaw = is_scalar($kategoriId) ? trim((string) $kategoriId) : '';
-        if ($kategoriId !== null && $kategoriRaw !== '') {
-            if (! is_scalar($kategoriId) || ! preg_match('/^[1-9]\d*$/', $kategoriRaw)) {
-                $errors['kategori_id'] = 'Kategori infrastruktur tidak tersedia atau tidak valid.';
-            } else {
-                $candidateId = (int) $kategoriRaw;
-                if (! KategoriInfrastruktur::query()->whereKey($candidateId)->exists()) {
-                    $errors['kategori_id'] = 'Kategori infrastruktur yang dipilih tidak tersedia.';
-                } else {
-                    $resolvedKategoriId = $candidateId;
-                }
-            }
+        [$resolvedKategoriId, $kategoriError] = $this->validateMasterIdFilter(
+            $kategoriId,
+            KategoriInfrastruktur::class,
+            'Kategori infrastruktur'
+        );
+        if ($kategoriError !== null) {
+            $errors['kategori_id'] = $kategoriError;
         }
 
-        $resolvedKecamatanId = null;
-        $kecamatanRaw = is_scalar($kecamatanId) ? trim((string) $kecamatanId) : '';
-        if ($kecamatanId !== null && $kecamatanRaw !== '') {
-            if (! is_scalar($kecamatanId) || ! preg_match('/^[1-9]\d*$/', $kecamatanRaw)) {
-                $errors['kecamatan_id'] = 'Kecamatan tidak tersedia atau tidak valid.';
-            } else {
-                $candidateId = (int) $kecamatanRaw;
-                if (! Kecamatan::query()->whereKey($candidateId)->exists()) {
-                    $errors['kecamatan_id'] = 'Kecamatan yang dipilih tidak tersedia.';
-                } else {
-                    $resolvedKecamatanId = $candidateId;
-                }
-            }
+        [$resolvedKecamatanId, $kecamatanError] = $this->validateMasterIdFilter(
+            $kecamatanId,
+            Kecamatan::class,
+            'Kecamatan'
+        );
+        if ($kecamatanError !== null) {
+            $errors['kecamatan_id'] = $kecamatanError;
         }
 
-        $resolvedFormat = null;
-        $formatRaw = is_scalar($format) ? strtolower(trim((string) $format)) : '';
-        if ($formatRaw === '') {
-            $errors['format'] = 'Format ekspor wajib dipilih (PDF atau XLSX).';
-        } elseif (! in_array($formatRaw, self::EXPORT_FORMATS, true)) {
-            $errors['format'] = 'Format ekspor tidak didukung. Pilih PDF atau XLSX.';
-        } else {
-            $resolvedFormat = $formatRaw;
+        [$resolvedFormat, $formatError] = $this->validateExportFormat($format);
+        if ($formatError !== null) {
+            $errors['format'] = $formatError;
         }
 
         return [
@@ -613,114 +431,264 @@ class RekapService
     }
 
     /**
-     * Mengambil himpunan data ekspor lintas halaman dan ringkasan konsisten dalam satu proses baca (AC38-07..AC38-12, AC38-21, AC38-27).
-     * Tidak memuat kolom sensitif (password, hash, email, telepon, identitas pelapor).
+     * Mengambil himpunan data ekspor lintas halaman dan ringkasan konsisten dalam satu proses baca.
      *
-     * @param  array{
-     *     tanggal_mulai: string,
-     *     tanggal_akhir: string,
-     *     kategori_id?: ?int,
-     *     kecamatan_id?: ?int
-     * }  $filters
-     * @return array{
-     *     laporanList: Collection<int, LaporanKerusakan>,
-     *     stats: array{
-     *         total: int,
-     *         menunggu: int,
-     *         diproses: int,
-     *         selesai: int,
-     *         ditolak: int,
-     *         persentase_penyelesaian: ?float,
-     *         persentase_label: string
-     *     },
-     *     meta: array{
-     *         tanggal_mulai: string,
-     *         tanggal_akhir: string,
-     *         periode_label: string,
-     *         kategori_label: string,
-     *         kecamatan_label: string,
-     *         dasar_tanggal: string,
-     *         dasar_status: string,
-     *         exported_at_wib: CarbonImmutable,
-     *         exported_at_label: string
-     *     }
-     * }
+     * @param  array{tanggal_mulai: string, tanggal_akhir: string, kategori_id?: ?int, kecamatan_id?: ?int}  $filters
      */
     public function getExportSnapshot(array $filters, ?string $storageTimezone = null): array
     {
+        $tanggalMulai = $filters['tanggal_mulai'];
+        $tanggalAkhir = $filters['tanggal_akhir'];
+        $kategoriId = $filters['kategori_id'] ?? null;
+        $kecamatanId = $filters['kecamatan_id'] ?? null;
+
         $queryFilters = [
-            'tanggal_mulai' => $filters['tanggal_mulai'],
-            'tanggal_akhir' => $filters['tanggal_akhir'],
-            'kategori_id' => $filters['kategori_id'] ?? null,
-            'kecamatan_id' => $filters['kecamatan_id'] ?? null,
+            'tanggal_mulai' => $tanggalMulai,
+            'tanggal_akhir' => $tanggalAkhir,
+            'kategori_id' => $kategoriId,
+            'kecamatan_id' => $kecamatanId,
         ];
 
-        $laporanList = $this->buildBaseQuery($queryFilters, $storageTimezone)
-            ->select([
-                'laporan_kerusakan.id',
-                'laporan_kerusakan.nomor_tiket',
-                'laporan_kerusakan.kategori_id',
-                'laporan_kerusakan.kelurahan_id',
-                'laporan_kerusakan.judul',
-                'laporan_kerusakan.status',
-                'laporan_kerusakan.created_at',
-            ])
-            ->with([
-                'kategori:id,nama_kategori',
-                'kelurahan:id,kecamatan_id,nama_kelurahan',
-                'kelurahan.kecamatan:id,nama_kecamatan',
-            ])
-            ->orderBy('laporan_kerusakan.created_at', 'desc')
-            ->orderBy('laporan_kerusakan.id', 'desc')
-            ->get();
-
-        $menunggu = $laporanList->where('status', 'menunggu_verifikasi')->count();
-        $diproses = $laporanList->where('status', 'diproses')->count();
-        $selesai = $laporanList->where('status', 'selesai')->count();
-        $ditolak = $laporanList->where('status', 'ditolak')->count();
-        $total = $menunggu + $diproses + $selesai + $ditolak;
-
-        $kategoriLabel = 'Semua Kategori';
-        if (! empty($queryFilters['kategori_id'])) {
-            $kategoriLabel = KategoriInfrastruktur::query()
-                ->whereKey($queryFilters['kategori_id'])
-                ->value('nama_kategori') ?? 'Kategori Tidak Dikenal';
-        }
-
-        $kecamatanLabel = 'Semua Kecamatan';
-        if (! empty($queryFilters['kecamatan_id'])) {
-            $kecamatanLabel = Kecamatan::query()
-                ->whereKey($queryFilters['kecamatan_id'])
-                ->value('nama_kecamatan') ?? 'Kecamatan Tidak Dikenal';
-        }
-
+        $laporanList = $this->applyPreviewProjection($this->buildBaseQuery($queryFilters, $storageTimezone), self::EXPORT_COLUMNS)->get();
+        $counts = $this->countStatusesFromCollection($laporanList);
         $exportedAtWib = CarbonImmutable::now(self::WIB_TIMEZONE);
 
         return [
             'laporanList' => $laporanList,
-            'stats' => [
-                'total' => $total,
-                'menunggu' => $menunggu,
-                'diproses' => $diproses,
-                'selesai' => $selesai,
-                'ditolak' => $ditolak,
-                'persentase_penyelesaian' => $this->calculateCompletionPercentage($selesai, $total),
-                'persentase_label' => $this->formatCompletionPercentage($selesai, $total),
-            ],
+            'stats' => $this->buildStatsSummary($counts),
             'meta' => [
-                'tanggal_mulai' => $queryFilters['tanggal_mulai'],
-                'tanggal_akhir' => $queryFilters['tanggal_akhir'],
-                'periode_label' => $this->formatActivePeriodLabel(
-                    $queryFilters['tanggal_mulai'],
-                    $queryFilters['tanggal_akhir']
-                ),
-                'kategori_label' => $kategoriLabel,
-                'kecamatan_label' => $kecamatanLabel,
+                'tanggal_mulai' => $tanggalMulai,
+                'tanggal_akhir' => $tanggalAkhir,
+                'periode_label' => $this->formatActivePeriodLabel($tanggalMulai, $tanggalAkhir),
+                'kategori_label' => $this->resolveMasterLabel(KategoriInfrastruktur::class, 'nama_kategori', $kategoriId, 'Semua Kategori', 'Kategori Tidak Dikenal'),
+                'kecamatan_label' => $this->resolveMasterLabel(Kecamatan::class, 'nama_kecamatan', $kecamatanId, 'Semua Kecamatan', 'Kecamatan Tidak Dikenal'),
                 'dasar_tanggal' => 'Berdasarkan tanggal pembuatan laporan (created_at) dalam WIB',
                 'dasar_status' => 'Status merupakan kondisi terbaru saat data ekspor dibaca',
                 'exported_at_wib' => $exportedAtWib,
                 'exported_at_label' => $exportedAtWib->locale('id')->translatedFormat('d F Y, H:i:s').' WIB',
             ],
         ];
+    }
+
+    /**
+     * @return array{0: string, 1: ?string}
+     */
+    private function validateDateField(mixed $raw, string $label): array
+    {
+        $value = is_string($raw) ? trim($raw) : '';
+        if ($value === '') {
+            return [$value, "{$label} wajib diisi."];
+        }
+        if (! $this->isValidCalendarDate($value)) {
+            return [$value, "Format atau nilai ".strtolower($label)." tidak valid."];
+        }
+
+        return [$value, null];
+    }
+
+    /**
+     * @return array{0: ?int, 1: ?string}
+     */
+    private function validateMasterIdFilter(mixed $rawId, string $modelClass, string $label): array
+    {
+        $raw = is_scalar($rawId) ? trim((string) $rawId) : '';
+        if ($rawId === null || $raw === '') {
+            return [null, null];
+        }
+        if (! is_scalar($rawId) || ! preg_match('/^[1-9]\d*$/', $raw)) {
+            return [null, "{$label} tidak tersedia atau tidak valid."];
+        }
+
+        $candidateId = (int) $raw;
+        if (! $modelClass::query()->whereKey($candidateId)->exists()) {
+            return [null, "{$label} yang dipilih tidak tersedia."];
+        }
+
+        return [$candidateId, null];
+    }
+
+    /**
+     * @return array{0: ?string, 1: ?string}
+     */
+    private function validateExportFormat(mixed $format): array
+    {
+        $formatRaw = is_scalar($format) ? strtolower(trim((string) $format)) : '';
+        if ($formatRaw === '') {
+            return [null, 'Format ekspor wajib dipilih (PDF atau XLSX).'];
+        }
+        if (! in_array($formatRaw, self::EXPORT_FORMATS, true)) {
+            return [null, 'Format ekspor tidak didukung. Pilih PDF atau XLSX.'];
+        }
+
+        return [$formatRaw, null];
+    }
+
+    private function resolveStorageTimezone(?string $storageTimezone): string
+    {
+        return $storageTimezone ?: config('app.timezone', 'UTC');
+    }
+
+    private function parseWibStartOfDay(string $date): CarbonImmutable
+    {
+        return CarbonImmutable::createFromFormat('Y-m-d H:i:s', "{$date} 00:00:00", self::WIB_TIMEZONE);
+    }
+
+    private function toStorageSqlBoundary(string $date, bool $endExclusive, string $targetTimezone): string
+    {
+        $wib = $this->parseWibStartOfDay($date);
+        $adjusted = $endExclusive ? $wib->addDay() : $wib;
+
+        return $adjusted->setTimezone($targetTimezone)->format('Y-m-d H:i:s');
+    }
+
+    private function applyPeriodFilter(Builder $query, mixed $mulai, mixed $akhir, ?string $storageTimezone): void
+    {
+        if (! empty($mulai) && ! empty($akhir)) {
+            $bounds = $this->buildPeriodBoundaries((string) $mulai, (string) $akhir, $storageTimezone);
+            $query->where('laporan_kerusakan.created_at', '>=', $bounds['start_sql'])
+                ->where('laporan_kerusakan.created_at', '<', $bounds['end_exclusive_sql']);
+
+            return;
+        }
+
+        $targetTimezone = $this->resolveStorageTimezone($storageTimezone);
+        if (! empty($mulai)) {
+            $query->where('laporan_kerusakan.created_at', '>=', $this->toStorageSqlBoundary((string) $mulai, false, $targetTimezone));
+        } elseif (! empty($akhir)) {
+            $query->where('laporan_kerusakan.created_at', '<', $this->toStorageSqlBoundary((string) $akhir, true, $targetTimezone));
+        }
+    }
+
+    private function applyStatusFilter(Builder $query, mixed $status): void
+    {
+        if (! empty($status)) {
+            $query->where('laporan_kerusakan.status', $status);
+
+            return;
+        }
+
+        $query->whereIn('laporan_kerusakan.status', self::VALID_STATUSES);
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    private function applyOptionalFilters(Builder $query, array $filters): void
+    {
+        $kecamatanId = $filters['kecamatan_id'] ?? null;
+        if (! empty($kecamatanId)) {
+            $query->whereHas('kelurahan', fn (Builder $q) => $q->where('kecamatan_id', $kecamatanId));
+        }
+
+        foreach (['kelurahan_id', 'kategori_id', 'prioritas'] as $column) {
+            if (! empty($filters[$column])) {
+                $query->where("laporan_kerusakan.{$column}", $filters[$column]);
+            }
+        }
+
+        $search = $filters['search'] ?? null;
+        if (! empty($search)) {
+            $term = trim((string) $search);
+            $query->where(function (Builder $q) use ($term): void {
+                $q->where('laporan_kerusakan.nomor_tiket', 'like', "%{$term}%")
+                    ->orWhere('laporan_kerusakan.judul', 'like', "%{$term}%")
+                    ->orWhere('laporan_kerusakan.deskripsi_kondisi', 'like', "%{$term}%")
+                    ->orWhereHas('warga', fn (Builder $w) => $w->where('name', 'like', "%{$term}%"));
+            });
+        }
+    }
+
+    /**
+     * @param  list<string>  $columns
+     */
+    private function applyPreviewProjection(Builder $query, array $columns): Builder
+    {
+        return $query
+            ->select($columns)
+            ->with(self::BASE_RELATIONS)
+            ->orderBy('laporan_kerusakan.created_at', 'desc')
+            ->orderBy('laporan_kerusakan.id', 'desc');
+    }
+
+    /**
+     * @return array{total: int, menunggu: int, diproses: int, selesai: int, ditolak: int}
+     */
+    private function aggregateStatusCounts(Builder $baseQuery): array
+    {
+        $statusCounts = (clone $baseQuery)
+            ->selectRaw('laporan_kerusakan.status, COUNT(*) as aggregate')
+            ->groupBy('laporan_kerusakan.status')
+            ->pluck('aggregate', 'status');
+
+        return $this->mapStatusCounts(
+            (int) ($statusCounts['menunggu_verifikasi'] ?? 0),
+            (int) ($statusCounts['diproses'] ?? 0),
+            (int) ($statusCounts['selesai'] ?? 0),
+            (int) ($statusCounts['ditolak'] ?? 0)
+        );
+    }
+
+    /**
+     * @param  Collection<int, LaporanKerusakan>  $laporanList
+     * @return array{total: int, menunggu: int, diproses: int, selesai: int, ditolak: int}
+     */
+    private function countStatusesFromCollection(Collection $laporanList): array
+    {
+        return $this->mapStatusCounts(
+            $laporanList->where('status', 'menunggu_verifikasi')->count(),
+            $laporanList->where('status', 'diproses')->count(),
+            $laporanList->where('status', 'selesai')->count(),
+            $laporanList->where('status', 'ditolak')->count()
+        );
+    }
+
+    /**
+     * @return array{total: int, menunggu: int, diproses: int, selesai: int, ditolak: int}
+     */
+    private function mapStatusCounts(int $menunggu, int $diproses, int $selesai, int $ditolak): array
+    {
+        return [
+            'total' => $menunggu + $diproses + $selesai + $ditolak,
+            'menunggu' => $menunggu,
+            'diproses' => $diproses,
+            'selesai' => $selesai,
+            'ditolak' => $ditolak,
+        ];
+    }
+
+    /**
+     * @param  array{total: int, menunggu: int, diproses: int, selesai: int, ditolak: int}  $counts
+     * @return array<string, int|float|string|null>
+     */
+    private function buildStatsSummary(array $counts, ?float $avgRating = null): array
+    {
+        $stats = [
+            ...$counts,
+            'persentase_penyelesaian' => $this->calculateCompletionPercentage($counts['selesai'], $counts['total']),
+            'persentase_label' => $this->formatCompletionPercentage($counts['selesai'], $counts['total']),
+        ];
+
+        if ($avgRating !== null) {
+            $stats['avg_rating'] = $avgRating;
+        }
+
+        return $stats;
+    }
+
+    private function calculateAverageRating(Builder $baseQuery): float
+    {
+        $filteredIdsQuery = (clone $baseQuery)->select('laporan_kerusakan.id');
+        $avgRatingRaw = UmpanBalik::query()->whereIn('laporan_id', $filteredIdsQuery)->avg('rating');
+
+        return $avgRatingRaw !== null ? round((float) $avgRatingRaw, 1) : 0.0;
+    }
+
+    private function resolveMasterLabel(string $modelClass, string $column, mixed $id, string $defaultLabel, string $fallbackLabel): string
+    {
+        if (empty($id)) {
+            return $defaultLabel;
+        }
+
+        return $modelClass::query()->whereKey($id)->value($column) ?? $fallbackLabel;
     }
 }
