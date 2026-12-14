@@ -28,9 +28,6 @@ class RekapKategoriController extends Controller
         $this->presenter = $presenter;
     }
 
-    /**
-     * Menampilkan halaman Rekapitulasi per Kategori (PBI-39) dengan tabel dan grafik konsisten.
-     */
     public function index(Request $request): View|JsonResponse|Response
     {
         $ctx = RekapKategoriContext::fromRequest($request);

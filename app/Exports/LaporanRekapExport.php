@@ -18,6 +18,16 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class LaporanRekapExport implements FromCollection, ShouldAutoSize, WithHeadings, WithMapping, WithStyles, WithTitle
 {
+    private const HEADER_STYLE = [
+        'font' => ['bold' => true, 'size' => 11, 'color' => ['rgb' => 'FFFFFF']],
+        'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '1F3A5F']],
+        'alignment' => [
+            'horizontal' => Alignment::HORIZONTAL_CENTER,
+            'vertical' => Alignment::VERTICAL_CENTER,
+            'wrapText' => true,
+        ],
+    ];
+
     protected array $filters;
 
     protected RekapService $rekapService;
@@ -84,94 +94,80 @@ class LaporanRekapExport implements FromCollection, ShouldAutoSize, WithHeadings
      */
     public function map($laporan): array
     {
-        $this->rowNumber++;
-
-        $statusLabels = [
-            'menunggu_verifikasi' => 'Menunggu Verifikasi',
-            'diproses' => 'Diproses',
-            'selesai' => 'Selesai',
-            'ditolak' => 'Ditolak',
-        ];
-
-        $prioritasLabels = [
-            'rendah' => 'Rendah',
-            'sedang' => 'Sedang',
-            'tinggi' => 'Tinggi',
-            'darurat' => 'Darurat',
-        ];
-
-        $koordinat = ($laporan->latitude && $laporan->longitude)
-            ? "{$laporan->latitude}, {$laporan->longitude}"
-            : '-';
-
-        $petugasName = $laporan->disposisi?->petugas?->name ?? '-';
-        $tanggalSelesai = $laporan->selesai_at ? $laporan->selesai_at->format('d/m/Y H:i') : '-';
-        $rating = $laporan->umpanBalik ? "{$laporan->umpanBalik->rating} / 5" : '-';
-        $ulasan = $laporan->umpanBalik?->komentar ?? '-';
-
         return [
-            $this->rowNumber,
+            ++$this->rowNumber,
             $laporan->nomor_tiket,
-            $laporan->created_at ? $laporan->created_at->format('d/m/Y H:i') : '-',
-            $laporan->warga?->name ?? 'Anonim',
-            $laporan->warga?->phone ?? $laporan->warga?->email ?? '-',
+            $laporan->created_at?->format('d/m/Y H:i') ?? '-',
+            ...$this->kolomPelapor($laporan),
             $laporan->kategori?->nama_kategori ?? '-',
             $laporan->judul,
-            $laporan->kelurahan?->nama_kelurahan ?? '-',
-            $laporan->kelurahan?->kecamatan?->nama_kecamatan ?? '-',
-            $koordinat,
-            $statusLabels[$laporan->status] ?? ucfirst($laporan->status),
-            $prioritasLabels[$laporan->prioritas] ?? ($laporan->prioritas ? ucfirst($laporan->prioritas) : '-'),
-            $petugasName,
-            $tanggalSelesai,
-            $rating,
-            $ulasan,
+            ...$this->kolomLokasi($laporan),
+            ...$this->kolomPenanganan($laporan),
         ];
     }
 
-    /**
-     * Styling spreadsheet (Header styling, borders, alignment).
-     */
+    private function kolomPelapor(LaporanKerusakan $laporan): array
+    {
+        $warga = $laporan->warga;
+
+        return [
+            $warga?->name ?? 'Anonim',
+            $warga?->phone ?? $warga?->email ?? '-',
+        ];
+    }
+
+    private function kolomLokasi(LaporanKerusakan $laporan): array
+    {
+        $wilayah = $laporan->kelurahan;
+
+        return [
+            $wilayah?->nama_kelurahan ?? '-',
+            $wilayah?->kecamatan?->nama_kecamatan ?? '-',
+            $this->koordinat($laporan),
+        ];
+    }
+
+    private function kolomPenanganan(LaporanKerusakan $laporan): array
+    {
+        $feedback = $laporan->umpanBalik;
+        $petugas = $laporan->disposisi?->petugas;
+        $prioritas = $laporan->prioritas;
+
+        return [
+            RekapService::STATUS_LABELS[$laporan->status] ?? ucfirst($laporan->status),
+            $prioritas ? ucfirst($prioritas) : '-',
+            $petugas?->name ?? '-',
+            $laporan->selesai_at?->format('d/m/Y H:i') ?? '-',
+            $feedback ? "{$feedback->rating} / 5" : '-',
+            $feedback?->komentar ?? '-',
+        ];
+    }
+
+    private function koordinat(LaporanKerusakan $laporan): string
+    {
+        return ($laporan->latitude && $laporan->longitude)
+            ? "{$laporan->latitude}, {$laporan->longitude}"
+            : '-';
+    }
+
     public function styles(Worksheet $sheet): array
     {
         $highestRow = $sheet->getHighestRow();
         $highestColumn = $sheet->getHighestColumn();
 
-        // Style Baris Header (Row 1)
-        $sheet->getStyle("A1:{$highestColumn}1")->applyFromArray([
-            'font' => [
-                'bold' => true,
-                'color' => ['rgb' => 'FFFFFF'],
-                'size' => 11,
-            ],
-            'fill' => [
-                'fillType' => Fill::FILL_SOLID,
-                'startColor' => ['rgb' => '1F3A5F'], // Brand Navy DSDABM
-            ],
-            'alignment' => [
-                'horizontal' => Alignment::HORIZONTAL_CENTER,
-                'vertical' => Alignment::VERTICAL_CENTER,
-                'wrapText' => true,
-            ],
-        ]);
-
+        $sheet->getStyle("A1:{$highestColumn}1")->applyFromArray(self::HEADER_STYLE);
         $sheet->getRowDimension(1)->setRowHeight(32);
 
-        // Border & Alignment untuk seluruh sel data
         if ($highestRow > 1) {
-            $sheet->getStyle("A1:{$highestColumn}{$highestRow}")->applyFromArray([
-                'borders' => [
-                    'allBorders' => [
-                        'borderStyle' => Border::BORDER_THIN,
-                        'color' => ['rgb' => 'CBD5E1'],
-                    ],
-                ],
-            ]);
-
-            // Center align kolom No, Nomor Tiket, Tanggal Lapor, Koordinat, Status, Prioritas, Tgl Selesai, Rating
-            $sheet->getStyle("A2:C{$highestRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("J2:L{$highestRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("N2:O{$highestRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $style = $sheet->getStyle("A1:{$highestColumn}{$highestRow}");
+            $style->applyFromArray(['borders' => ['allBorders' => [
+                'borderStyle' => Border::BORDER_THIN,
+                'color' => ['rgb' => 'CBD5E1'],
+            ]]]);
+            foreach (['A2:C', 'J2:L', 'N2:O'] as $range) {
+                $sheet->getStyle($range.$highestRow)->getAlignment()
+                    ->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            }
         }
 
         return [];
