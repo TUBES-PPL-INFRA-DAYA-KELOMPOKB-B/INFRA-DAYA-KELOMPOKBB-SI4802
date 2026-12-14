@@ -21,9 +21,6 @@ class LaporanController extends Controller
 {
     public function __construct(
         protected LaporanService $laporanService,
-        protected WilayahService $wilayahService,
-        protected KategoriService $kategoriService,
-        protected TimelineService $timelineService,
     ) {}
 
     public function index(Request $request): View
@@ -38,31 +35,33 @@ class LaporanController extends Controller
 
         return view('warga.laporan.index', compact('laporanList', 'status', 'hasAnyLaporan'));
     }
-private function ensureGuestOrWarga(): void
-{
-    $user = auth()->user();
 
-    if ($user !== null && !$user->isWarga()) {
-        abort(403, 'Halaman ini hanya dapat diakses oleh tamu atau warga.');
+    private function ensureGuestOrWarga(): void
+    {
+        $user = auth()->user();
+
+        if ($user !== null && !$user->isWarga()) {
+            abort(403, 'Halaman ini hanya dapat diakses oleh tamu atau warga.');
+        }
     }
-}
-    public function pilihWilayah(Request $request): View
+
+    public function pilihWilayah(Request $request, WilayahService $wilayahService): View
     {
         $this->ensureGuestOrWarga();
 
-        $kecamatanList = $this->wilayahService->getAllKecamatan();
+        $kecamatanList = $wilayahService->getAllKecamatan();
         $selectedKecamatanId = $request->query('kecamatan_id');
         $selectedKelurahanId = $request->query('kelurahan_id');
 
         return view('warga.laporan.pilih-wilayah', compact('kecamatanList', 'selectedKecamatanId', 'selectedKelurahanId'));
     }
 
-    public function create(Request $request): View
+    public function create(Request $request, WilayahService $wilayahService, KategoriService $kategoriService): View
     {
         $this->ensureGuestOrWarga();
 
-        $kecamatanList = $this->wilayahService->getAllKecamatan();
-        $kategoriList = $this->kategoriService->getAllKategori();
+        $kecamatanList = $wilayahService->getAllKecamatan();
+        $kategoriList = $kategoriService->getAllKategori();
         $selectedKecamatanId = $request->query('kecamatan_id');
         $selectedKelurahanId = $request->query('kelurahan_id');
 
@@ -91,7 +90,7 @@ private function ensureGuestOrWarga(): void
         }
     }
 
-    public function show(LaporanKerusakan $laporan): View
+    public function show(LaporanKerusakan $laporan, TimelineService $timelineService): View
     {
         Gate::authorize('view', $laporan);
 
@@ -104,18 +103,18 @@ private function ensureGuestOrWarga(): void
             'komentarLaporan.user',
         ]);
 
-        $timeline = $this->timelineService->buildTimeline($laporan);
+        $timeline = $timelineService->buildTimeline($laporan);
 
         return view('warga.laporan.show', compact('laporan', 'timeline'));
     }
 
-    public function edit(LaporanKerusakan $laporan): View
+    public function edit(LaporanKerusakan $laporan, WilayahService $wilayahService, KategoriService $kategoriService): View
     {
         Gate::authorize('view', $laporan);
 
         $isReadOnly = ! $laporan->canBeModifiedByWarga();
-        $kecamatanList = $this->wilayahService->getAllKecamatan();
-        $kategoriList = $this->kategoriService->getAllKategori();
+        $kecamatanList = $wilayahService->getAllKecamatan();
+        $kategoriList = $kategoriService->getAllKategori();
 
         return view('warga.laporan.edit', compact('laporan', 'kecamatanList', 'kategoriList', 'isReadOnly'));
     }

@@ -453,4 +453,136 @@ class DashboardSlaService
                 return $kec;
             });
     }
+
+    /**
+     * PBI-35: Ambil data Tabel Ranking Kecamatan berdasarkan jumlah laporan kerusakan.
+     * Dimulai dari tabel kecamatan dengan LEFT JOIN ke kelurahan & laporan_kerusakan
+     * agar kecamatan tanpa laporan tetap tampil dengan jumlah 0.
+     * Filter periode tanggal diletakkan pada klausa ON JOIN (berdasarkan created_at).
+     * Operasi murni READ-ONLY.
+     *
+     * @return array<string, mixed>
+     */
+    public function getKecamatanRankingData(?string $tanggalMulai = null, ?string $tanggalAkhir = null): array
+    {
+        $tz = config('app.timezone', 'Asia/Jakarta');
+        $start = $tanggalMulai ? Carbon::createFromFormat('Y-m-d', $tanggalMulai, $tz)->startOfDay() : null;
+        $end = $tanggalAkhir ? Carbon::createFromFormat('Y-m-d', $tanggalAkhir, $tz)->endOfDay() : null;
+
+        $rows = DB::table('kecamatan as kec')
+            ->leftJoin('kelurahan as kel', 'kel.kecamatan_id', '=', 'kec.id')
+            ->leftJoin('laporan_kerusakan as lap', function ($join) use ($start, $end) {
+                $join->on('lap.kelurahan_id', '=', 'kel.id');
+                if ($start !== null && $end !== null) {
+                    $join->where('lap.created_at', '>=', $start)
+                        ->where('lap.created_at', '<=', $end);
+                }
+            })
+            ->select(
+                'kec.id as kecamatan_id',
+                'kec.kode_kecamatan',
+                'kec.nama_kecamatan',
+                DB::raw('COUNT(DISTINCT lap.id) as jumlah_aduan')
+            )
+            ->groupBy('kec.id', 'kec.kode_kecamatan', 'kec.nama_kecamatan')
+            ->orderByDesc('jumlah_aduan')
+            ->orderBy('kec.nama_kecamatan', 'asc')
+            ->get();
+
+        $totalKecamatan = $rows->count();
+        $totalLaporan = (int) $rows->sum('jumlah_aduan');
+        $isEmpty = $totalLaporan === 0;
+
+        $items = [];
+        if (! $isEmpty) {
+            foreach ($rows->values() as $index => $row) {
+                $items[] = [
+                    'ranking' => $index + 1,
+                    'kecamatan_id' => (int) $row->kecamatan_id,
+                    'kode_kecamatan' => (string) $row->kode_kecamatan,
+                    'nama_kecamatan' => (string) $row->nama_kecamatan,
+                    'jumlah_aduan' => (int) $row->jumlah_aduan,
+                ];
+            }
+        }
+
+        return [
+            'tanggal_mulai' => $tanggalMulai,
+            'tanggal_akhir' => $tanggalAkhir,
+            'total_kecamatan' => $totalKecamatan,
+            'total_laporan' => $totalLaporan,
+            'is_empty' => $isEmpty,
+            'items' => $items,
+        ];
+    }
+
+    /**
+     * PBI-36: Ambil data Indikator KPI Dinas (Jumlah Laporan Masuk, Jumlah Selesai,
+     * Persentase Penyelesaian, status ketentuan SLA, dan Distribusi Aduan 30 Kecamatan).
+     * Menggunakan ulang logika agregasi wilayah PBI-35 (getKecamatanRankingData) agar konsisten.
+     * Operasi murni READ-ONLY berbasis created_at.
+     *
+     * @return array<string, mixed>
+     */
+    public function getKpiDinasData(?string $tanggalMulai = null, ?string $tanggalAkhir = null): array
+    {
+        $tz = config('app.timezone', 'Asia/Jakarta');
+        $start = $tanggalMulai ? Carbon::createFromFormat('Y-m-d', $tanggalMulai, $tz)->startOfDay() : null;
+        $end = $tanggalAkhir ? Carbon::createFromFormat('Y-m-d', $tanggalAkhir, $tz)->endOfDay() : null;
+
+        $summary = DB::table('laporan_kerusakan')
+            ->when($start !== null && $end !== null, function ($q) use ($start, $end) {
+                $q->where('created_at', '>=', $start)
+                    ->where('created_at', '<=', $end);
+            })
+            ->selectRaw('COUNT(id) as total_masuk')
+            ->selectRaw("SUM(CASE WHEN status = 'selesai' THEN 1 ELSE 0 END) as total_selesai")
+            ->selectRaw("SUM(CASE WHEN status = 'menunggu_verifikasi' THEN 1 ELSE 0 END) as total_menunggu")
+            ->selectRaw("SUM(CASE WHEN status = 'diproses' THEN 1 ELSE 0 END) as total_diproses")
+            ->selectRaw("SUM(CASE WHEN status = 'ditolak' THEN 1 ELSE 0 END) as total_ditolak")
+            ->first();
+
+        $jumlahMasuk = (int) ($summary->total_masuk ?? 0);
+        $jumlahSelesai = (int) ($summary->total_selesai ?? 0);
+        $jumlahMenunggu = (int) ($summary->total_menunggu ?? 0);
+        $jumlahDiproses = (int) ($summary->total_diproses ?? 0);
+        $jumlahDitolak = (int) ($summary->total_ditolak ?? 0);
+        $isEmpty = $jumlahMasuk === 0;
+
+        // Pembulatan persentase konsisten ke 1 angka desimal (tanpa trailing .0)
+        $persentasePenyelesaian = $isEmpty ? null : round(($jumlahSelesai / $jumlahMasuk) * 100, 1);
+        $persentaseLabel = $persentasePenyelesaian === null
+            ? '-'
+            : rtrim(rtrim(number_format($persentasePenyelesaian, 1, '.', ''), '0'), '.').'%';
+
+        // Gunakan ulang logika PBI-35 agar distribusi per kecamatan 100% konsisten
+        $ranking = $this->getKecamatanRankingData($tanggalMulai, $tanggalAkhir);
+
+        $distribusiLabels = array_map(fn (array $item) => $item['nama_kecamatan'], $ranking['items']);
+        $distribusiData = array_map(fn (array $item) => $item['jumlah_aduan'], $ranking['items']);
+
+        return [
+            'tanggal_mulai' => $tanggalMulai,
+            'tanggal_akhir' => $tanggalAkhir,
+            'is_empty' => $isEmpty,
+            'jumlah_masuk' => $jumlahMasuk,
+            'jumlah_selesai' => $jumlahSelesai,
+            'jumlah_menunggu' => $jumlahMenunggu,
+            'jumlah_diproses' => $jumlahDiproses,
+            'jumlah_ditolak' => $jumlahDitolak,
+            'persentase_penyelesaian' => $persentasePenyelesaian,
+            'persentase_penyelesaian_label' => $persentaseLabel,
+            // Bagian 0: Ketentuan SLA belum ditetapkan — jangan menampilkan angka SLA
+            'sla_configured' => false,
+            'sla_persentase' => null,
+            'sla_pesan' => 'Ketentuan SLA belum ditetapkan.',
+            'distribusi_kecamatan' => [
+                'total_kecamatan' => $ranking['total_kecamatan'],
+                'total_distribusi' => $ranking['total_laporan'],
+                'labels' => $distribusiLabels,
+                'data' => $distribusiData,
+                'items' => $ranking['items'],
+            ],
+        ];
+    }
 }

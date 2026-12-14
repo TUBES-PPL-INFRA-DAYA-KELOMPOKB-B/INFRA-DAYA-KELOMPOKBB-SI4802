@@ -14,6 +14,7 @@ use App\Http\Controllers\Admin\VerifikasiController;
 use App\Http\Controllers\Api\WilayahController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Pimpinan\SlaController as PimpinanSlaController;
+use App\Http\Controllers\Pimpinan\SlaStandarController as PimpinanSlaStandarController;
 use App\Http\Controllers\KomentarController;
 use App\Http\Controllers\NotifikasiController;
 use App\Http\Controllers\Petugas\TugasController;
@@ -23,9 +24,9 @@ use App\Http\Controllers\Publik\PetaPublikController;
 use App\Http\Controllers\Publik\TrackingController;
 use App\Http\Controllers\StorageFileController;
 use App\Http\Controllers\Warga\LaporanController;
+use App\Http\Controllers\KomentarLaporanController;
 use App\Http\Controllers\Warga\NotifikasiController as WargaNotifikasiController;
-use App\Http\Controllers\Warga\UmpanBalikController;
-use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Warga\PenilaianController;
 
 /*
 |--------------------------------------------------------------------------
@@ -82,6 +83,17 @@ Route::middleware('auth')->group(function () {
         ->get('/dashboard/grafik-tren', [DashboardController::class, 'trendData'])
         ->name('dashboard.grafik-tren');
 
+    // PBI-35: Endpoint JSON Tabel Ranking Kecamatan (khusus Admin DSDABM & Pimpinan)
+    Route::middleware('role:admin,pimpinan')
+        ->get('/dashboard/ranking-kecamatan', [DashboardController::class, 'rankingKecamatanData'])
+        ->name('dashboard.ranking-kecamatan');
+
+    // PBI-36: Endpoint JSON Indikator KPI Dinas (khusus Admin DSDABM & Pimpinan)
+    Route::middleware('role:admin,pimpinan')
+        ->get('/dashboard/kpi-dinas', [DashboardController::class, 'kpiDinasData'])
+        ->name('dashboard.kpi-dinas');
+
+    // Profil Pengguna
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
@@ -91,10 +103,11 @@ Route::middleware('auth')->group(function () {
     Route::get('/notifikasi/{notifikasi}/baca', [NotifikasiController::class, 'baca'])->name('notifikasi.baca');
     Route::post('/notifikasi/tandai-semua', [NotifikasiController::class, 'tandaiSemuaDibaca'])->name('notifikasi.tandai-semua');
 
-    // PBI-23: Kolom Komentar Interaktif
-    Route::post('/laporan/{laporan}/komentar', [KomentarController::class, 'store'])->name('laporan.komentar.store');
+    // PBI-29: Kolom Komentar Laporan (Multi-peran: Warga Pelapor, Admin DSDABM, Petugas Lapangan)
+    Route::get('/laporan/{laporan}/komentar', [KomentarLaporanController::class, 'show'])->name('laporan.komentar.show');
+    Route::post('/laporan/{laporan}/komentar', [KomentarLaporanController::class, 'store'])->name('laporan.komentar.store');
 
-    // Route Warga Terotentikasi (Riwayat, Edit, Pembatalan, Umpan Balik)
+    // Route Warga Terotentikasi (Riwayat, Edit, Pembatalan, Penilaian, dan Notifikasi)
     Route::middleware('role:warga')->prefix('warga')->name('warga.')->group(function () {
         Route::get('/laporan-saya', [LaporanController::class, 'index'])->name('laporan.saya');
         Route::get('/laporan/{laporan}', [LaporanController::class, 'show'])->name('laporan.show');
@@ -103,6 +116,10 @@ Route::middleware('auth')->group(function () {
         Route::delete('/laporan/{laporan}', [LaporanController::class, 'destroy'])->name('laporan.destroy');
         Route::post('/laporan/{laporan}/batal', [LaporanController::class, 'destroy'])->name('laporan.batal');
         Route::post('/laporan/{laporan}/umpan-balik', [UmpanBalikController::class, 'store'])->name('laporan.umpan-balik');
+
+        // PBI-30: Penilaian Hasil Perbaikan (Rating & Ulasan)
+        Route::get('/laporan/{laporan}/penilaian', [PenilaianController::class, 'show'])->name('laporan.penilaian');
+        Route::post('/laporan/{laporan}/penilaian', [PenilaianController::class, 'store'])->name('laporan.penilaian.store');
 
         // PBI-28: Sistem Notifikasi Status Laporan
         Route::get('/notifikasi', [WargaNotifikasiController::class, 'index'])->name('notifikasi.index');
@@ -257,11 +274,16 @@ Route::get('/surat-tugas/{id}/cetak', [SuratTugasController::class, 'cetak'])
                 ->name('tugas.complete');
         });
 
-    // PBI-31: Dashboard SLA (Admin DSDABM & Pimpinan sesuai PRD Bagian 5 & 9.1)
+    // PBI-31, PBI-32, PBI-33: Dashboard SLA (Admin DSDABM & Pimpinan sesuai PRD Bagian 5 & 9.1)
     Route::middleware('role:admin,pimpinan')->group(function () {
         Route::get('/sla', [PimpinanSlaController::class, 'index'])->name('sla.index');
         Route::get('/sla/data', [PimpinanSlaController::class, 'data'])->name('sla.data');
-        Route::get('/pimpinan/sla', [PimpinanSlaController::class, 'index'])->name('pimpinan.sla.index');
+        Route::get('/sla/standar', [PimpinanSlaStandarController::class, 'index'])->name('sla.standar.index');
+    });
+
+    // PBI-33: Simpan perubahan standar target waktu SLA (khusus Admin DSDABM)
+    Route::middleware('role:admin')->group(function () {
+        Route::put('/sla/standar', [PimpinanSlaStandarController::class, 'update'])->name('sla.standar.update');
     });
 
     // Route Pimpinan Eksekutif
@@ -273,7 +295,7 @@ Route::get('/surat-tugas/{id}/cetak', [SuratTugasController::class, 'cetak'])
             Route::get('/dashboard', [DashboardController::class, 'index'])
                 ->name('dashboard');
 
-            Route::get('/sla', [DashboardController::class, 'index'])
+            Route::get('/sla', [PimpinanSlaController::class, 'index'])
                 ->name('sla.index');
 
             Route::get('/peta', [PetaPublikController::class, 'index'])

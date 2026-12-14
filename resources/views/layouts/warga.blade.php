@@ -76,7 +76,86 @@
                 <!-- Right Action Buttons (Sign in + High-contrast Pill Button) -->
                 <div class="hidden md:flex items-center gap-4">
                     @auth
+<<<<<<< HEAD
+                        @if (auth()->user()->isWarga())
+                            @php
+                                $navDropdownUnreadList = \App\Models\Notifikasi::forUser((int) auth()->id())
+                                    ->unread()
+                                    ->orderBy('created_at', 'desc')
+                                    ->orderBy('id', 'desc')
+                                    ->take(5)
+                                    ->get();
+                                $navDropdownUnreadCount = \App\Models\Notifikasi::forUser((int) auth()->id())->unread()->count();
+                            @endphp
+                            <!-- Bell Notification Dropdown (PBI-28) -->
+                            <div class="relative" x-data="{ notifOpen: false }" @click.outside="notifOpen = false">
+                                <button
+                                    type="button"
+                                    dusk="notif-bell"
+                                    @click="notifOpen = !notifOpen"
+                                    aria-label="Notifikasi"
+                                    class="relative p-2 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                                >
+                                    <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+                                    </svg>
+                                    @if ($navDropdownUnreadCount > 0)
+                                        <span dusk="notif-badge" class="absolute -top-0.5 -right-0.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-bold leading-none rounded-full bg-amber-400 text-slate-950 shadow">
+                                            {{ $navDropdownUnreadCount }}
+                                        </span>
+                                    @endif
+                                </button>
+
+                                <div
+                                    x-show="notifOpen"
+                                    x-transition
+                                    dusk="notif-dropdown"
+                                    style="display: none;"
+                                    class="absolute right-0 mt-2 w-80 rounded-2xl bg-[#0F172A] border border-white/10 shadow-2xl text-white z-50 overflow-hidden"
+                                >
+                                    <div class="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2">
+                                        <span class="text-xs font-bold text-white">Notifikasi</span>
+                                        @if ($navDropdownUnreadCount > 0)
+                                            <form method="POST" action="{{ route('warga.notifikasi.read-all') }}">
+                                                @csrf
+                                                <button type="submit" dusk="dropdown-mark-all-read" class="text-[11px] font-semibold text-amber-400 hover:text-amber-300 cursor-pointer">
+                                                    Tandai Semua Dibaca
+                                                </button>
+                                            </form>
+                                        @endif
+                                    </div>
+
+                                    <div class="max-h-72 overflow-y-auto divide-y divide-white/10">
+                                        @forelse ($navDropdownUnreadList as $notifItem)
+                                            <form method="POST" action="{{ route('warga.notifikasi.read', $notifItem->id) }}">
+                                                @csrf
+                                                <button type="submit" dusk="dropdown-notif-{{ $notifItem->id }}" class="w-full text-left px-4 py-3 hover:bg-white/5 transition-colors block cursor-pointer">
+                                                    <div class="flex items-center justify-between gap-2">
+                                                        <span class="text-xs font-bold text-white truncate">{{ $notifItem->judul }}</span>
+                                                        <span class="text-[10px] font-mono text-amber-300 flex-shrink-0">{{ $notifItem->nomor_tiket }}</span>
+                                                    </div>
+                                                    <p class="text-[11px] text-slate-300 mt-1 line-clamp-2">{{ $notifItem->pesan }}</p>
+                                                    <span class="text-[10px] text-slate-400 mt-1 block">{{ $notifItem->created_at?->diffForHumans() }}</span>
+                                                </button>
+                                            </form>
+                                        @empty
+                                            <div class="px-4 py-6 text-center text-xs text-slate-400" dusk="dropdown-empty">
+                                                Belum ada pemberitahuan
+                                            </div>
+                                        @endforelse
+                                    </div>
+
+                                    <div class="px-4 py-2.5 border-t border-white/10 bg-white/[0.02] text-center">
+                                        <a href="{{ route('warga.notifikasi.index', [], false) }}" class="text-[11px] font-semibold text-blue-400 hover:text-blue-300">
+                                            Lihat semua notifikasi &rarr;
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                        @endif
+=======
                         <x-notifikasi-bell variant="dark" />
+>>>>>>> d9990c816df09bbe07533bbe268629ebf63a1448
                         <!-- User Menu -->
                         <div class="relative" x-data="{ open: false }" @click.outside="open = false">
                             <button @click="open = !open" class="flex items-center gap-2.5 rounded-xl p-1.5 hover:bg-white/10 transition-colors text-white">

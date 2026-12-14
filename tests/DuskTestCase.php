@@ -49,7 +49,7 @@ abstract class DuskTestCase extends BaseTestCase
                 fclose($connection);
                 $ctx = stream_context_create(['http' => ['timeout' => 1]]);
                 $status = @file_get_contents('http://127.0.0.1:9515/status', false, $ctx);
-                if ($status && str_contains($status, 'ready')) {
+                if ($status && (json_decode($status, true)['value']['ready'] ?? false)) {
                     $isAlive = true;
                 }
             }
@@ -63,49 +63,82 @@ abstract class DuskTestCase extends BaseTestCase
 
     public static function stopChromeDriver(): void
     {
-        // Jangan matikan ChromeDriver antar test class agar koneksi port 9515 di Windows selalu stabil
+        // Pertahankan ChromeDriver antar-class, lalu hentikan saat proses selesai.
+        static $scheduled = false;
+        if (! $scheduled) {
+            $scheduled = true;
+            register_shutdown_function(static function () {
+                parent::stopChromeDriver();
+            });
+        }
     }
 
     #[AfterClass]
     public static function tearDownDuskClass()
     {
-        // Jangan tutup Chrome antar-class agar browser tetap terbuka selama masih satu Test Scenario (TS).
-        // Penutupan dilakukan di browse() saat pindah TS dan di shutdown pada akhir eksekusi.
         foreach (static::$afterClassCallbacks as $callback) {
             $callback();
         }
     }
 
-        /**
-     * Setup the test environment.
-     */
     protected function setUp(): void
     {
         parent::setUp();
 
         error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED);
-
         Browser::$supportsRemoteLogs = [];
 
-        // Slow-motion interaksi otomatis
-        Browser::macro('slowMo', function (int $ms = 1000) {
-            /** @var \Laravel\Dusk\Browser $this */
-            return $this->pause($ms);
-        });
+        if (! Browser::hasMacro('visualLogin')) {
+            Browser::macro('visualLogin', function ($user, string $password = 'password') {
+                /** @var Browser $this */
+                return $this->visit('/login')
+                    ->pause(600)
+                    ->typeSlowly('email', is_string($user) ? $user : $user->email, 100)
+                    ->pause(400)
+                    ->typeSlowly('password', $password, 100)
+                    ->pause(500)
+                    ->click('button[type="submit"]')
+                    ->pause(1200);
+            });
+        }
+
+        // Slow-motion interaksi otomatis (menambahkan jeda setiap kali ada aksi)
+        if (! Browser::hasMacro('slowMo')) {
+            Browser::macro('slowMo', function (int $ms = 1000) {
+                /** @var Browser $this */
+                return $this->pause($ms);
+            });
+        }
     }
 
     /**
-     * Determine if Dusk should run in headless mode.
+     * Override runDatabaseMigrations dari trait DatabaseMigrations.
+     * Kita TIDAK mendaftarkan migrate:rollback di akhir test agar seluruh tabel
+     * (termasuk sessions, users, kecamatan, kelurahan) tidak terhapus saat test selesai,
+     * sehingga aplikasi web di http://127.0.0.1:8000 tidak mengalami error "Table sessions doesn't exist".
      */
+    public function runDatabaseMigrations()
+    {
+        try {
+            if (\App\Models\Kecamatan::count() < 30) {
+                $this->artisan('migrate');
+                $this->seed(\Database\Seeders\DatabaseSeeder::class);
+            }
+        } catch (\Throwable $e) {
+            $this->artisan('migrate');
+            $this->seed(\Database\Seeders\DatabaseSeeder::class);
+        }
+    }
+
     protected function hasHeadlessDisabled(): bool
     {
-        $argv = implode(' ', $_SERVER['argv'] ?? []);
+        if (in_array('--browse', $_SERVER['argv'] ?? [], true)) {
+            return true;
+        }
 
-        return isset($_SERVER['DUSK_HEADLESS_DISABLED']) ||
-               isset($_ENV['DUSK_HEADLESS_DISABLED']) ||
-               getenv('DUSK_HEADLESS_DISABLED') !== false ||
-               str_contains($argv, '--browse') ||
-               str_contains($argv, 'browse');
+        $default = PHP_OS_FAMILY === 'Darwin' && ! env('CI', false);
+
+        return filter_var(env('DUSK_HEADLESS_DISABLED', $default), FILTER_VALIDATE_BOOLEAN);
     }
 
     /**
@@ -197,7 +230,7 @@ abstract class DuskTestCase extends BaseTestCase
             } catch (\Throwable $e) {
                 // Abaikan jika browser sudah tertutup
             }
-        } elseif (static::$activeScenarioId === $scenarioId && static::$browsers->isNotEmpty()) {
+        } elseif (static::$activeScenarioId === $scenarioId && collect(static::$browsers)->isNotEmpty()) {
             foreach (static::$browsers as $existingBrowser) {
                 try {
                     $existingBrowser->driver->manage()->deleteAllCookies();
