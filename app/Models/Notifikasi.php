@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Schema;
 
 class Notifikasi extends Model
 {
@@ -25,16 +26,32 @@ class Notifikasi extends Model
 
     protected $fillable = [
         'user_id',
+        'laporan_id',
+        'nomor_tiket',
         'tipe',
         'judul',
         'pesan',
+        'status_laporan',
         'tautan',
         'status',
+        'read_at',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'read_at' => 'datetime',
+        ];
+    }
 
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function laporan(): BelongsTo
+    {
+        return $this->belongsTo(LaporanKerusakan::class, 'laporan_id');
     }
 
     public function scopeForUser(Builder $query, int $userId): Builder
@@ -44,16 +61,35 @@ class Notifikasi extends Model
 
     public function scopeBelumDibaca(Builder $query): Builder
     {
-        return $query->where('status', self::STATUS_BELUM_DIBACA);
+        if (Schema::hasColumn($this->getTable(), 'status')) {
+            return $query->where('status', self::STATUS_BELUM_DIBACA);
+        }
+
+        return $query->whereNull('read_at');
     }
 
     public function scopeUnread(Builder $query): Builder
     {
+        if (Schema::hasColumn($this->getTable(), 'read_at')) {
+            return $query->whereNull('read_at');
+        }
+
         return $this->scopeBelumDibaca($query);
     }
 
     public function isBelumDibaca(): bool
     {
-        return $this->status === self::STATUS_BELUM_DIBACA;
+        if (array_key_exists('status', $this->attributes)) {
+            return $this->status === self::STATUS_BELUM_DIBACA;
+        }
+
+        return $this->read_at === null;
+    }
+
+    public function markAsRead(): void
+    {
+        if ($this->read_at === null && Schema::hasColumn($this->getTable(), 'read_at')) {
+            $this->update(['read_at' => now()]);
+        }
     }
 }

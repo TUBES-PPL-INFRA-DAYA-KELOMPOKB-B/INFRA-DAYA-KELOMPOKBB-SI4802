@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -64,6 +65,43 @@ class DisposisiPenugasan extends Model
     public function isDiterima(): bool
     {
         return $this->status_penugasan === 'diterima';
+    }
+
+    /**
+     * Mengembalikan timestamp disposisi yang efektif beserta penanda apakah jam tersedia.
+     *
+     * @return array{timestamp: ?CarbonInterface, has_time: bool}
+     */
+    public function effectiveDisposisiTimestamp(): array
+    {
+        $disposisiAt = $this->tanggal_disposisi;
+        $hasTime = $disposisiAt !== null && $disposisiAt->format('H:i:s') !== '00:00:00';
+
+        // Jika kolom tanggal_disposisi bertipe DATE (00:00:00), gunakan created_at pada tanggal yang sama
+        if ($disposisiAt && ! $hasTime && $this->created_at && $this->created_at->toDateString() === $disposisiAt->toDateString()) {
+            $disposisiAt = $this->created_at;
+            $hasTime = true;
+        }
+
+        return [
+            'timestamp' => $disposisiAt,
+            'has_time' => $hasTime,
+        ];
+    }
+
+    /**
+     * Ringkasan metadata disposisi untuk tahap linimasa.
+     *
+     * @return array<string, mixed>
+     */
+    public function timelineMeta(): array
+    {
+        return [
+            'petugas_name' => $this->petugas?->name,
+            'catatan_instruksi' => $this->catatan_instruksi,
+            'nomor_surat_tugas' => $this->nomor_surat_tugas,
+            'status_penugasan' => $this->status_penugasan,
+        ];
     }
 
     public function isSedangDikerjakan(): bool

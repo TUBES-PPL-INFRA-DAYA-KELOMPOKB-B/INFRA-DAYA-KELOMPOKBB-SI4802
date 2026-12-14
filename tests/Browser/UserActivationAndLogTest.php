@@ -2,6 +2,7 @@
 
 namespace Tests\Browser;
 
+use App\Data\UserLogData;
 use App\Models\User;
 use App\Models\UserLog;
 use App\Services\UserLogService;
@@ -149,8 +150,20 @@ class UserActivationAndLogTest extends DuskTestCase
             $target2 = User::factory()->create(['name' => 'Rahmat Hidayat', 'email' => 'rahmat@example.com']);
 
             $logService = app(UserLogService::class);
-            $logService->log('role_changed', $target1->id, ['role' => 'warga'], ['role' => 'petugas'], 'Promosi staf', $admin->id);
-            $logService->log('account_deactivated', $target2->id, null, null, 'Cuti dinas', $admin->id);
+            $logService->log(UserLogData::from([
+                'action' => 'role_changed',
+                'targetUserId' => $target1->id,
+                'oldValue' => ['role' => 'warga'],
+                'newValue' => ['role' => 'petugas'],
+                'reason' => 'Promosi staf',
+                'actorId' => $admin->id,
+            ]));
+            $logService->log(UserLogData::from([
+                'action' => 'account_deactivated',
+                'targetUserId' => $target2->id,
+                'reason' => 'Cuti dinas',
+                'actorId' => $admin->id,
+            ]));
 
             // Kunjungi halaman daftar log
             $browser->visit(route('admin.user-logs.index'))

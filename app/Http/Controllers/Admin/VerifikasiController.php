@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Data\LaporanAdminFilter;
+use App\Data\PersetujuanLaporanData;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\VerifikasiRequest;
 use App\Models\KategoriInfrastruktur;
@@ -46,14 +48,9 @@ class VerifikasiController extends Controller
         try {
             $this->guardSimulatedDbError($request);
 
-            $laporanList = $this->laporanService->getPaginatedLaporanAdmin([
-                'search' => $search,
-                'status' => $status,
-                'kategori_id' => $kategoriId ? (int) $kategoriId : null,
-                'kecamatan_id' => $kecamatanId ? (int) $kecamatanId : null,
-                'tanggal_mulai' => $tanggalMulai,
-                'tanggal_akhir' => $tanggalAkhir,
-            ]);
+            $laporanList = $this->laporanService->getPaginatedLaporanAdmin(
+                LaporanAdminFilter::fromRequest($request)
+            );
 
             $kategoriList = KategoriInfrastruktur::orderBy('nama_kategori')->get();
             $kecamatanList = $this->wilayahService->getAllKecamatan();
@@ -101,8 +98,10 @@ class VerifikasiController extends Controller
                 $laporan = $this->laporanService->setujuiLaporan(
                     $id,
                     auth()->id(),
-                    $request->validated('prioritas'),
-                    $request->validated('catatan_verifikator')
+                    PersetujuanLaporanData::from([
+                        'prioritas' => $request->validated('prioritas'),
+                        'catatan' => $request->validated('catatan_verifikator'),
+                    ])
                 );
 
                 return redirect()

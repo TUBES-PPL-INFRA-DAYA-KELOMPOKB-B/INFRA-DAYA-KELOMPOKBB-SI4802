@@ -2,6 +2,7 @@
 
 namespace Tests\Browser;
 
+use App\Data\UserLogData;
 use App\Models\User;
 use App\Models\UserLog;
 use App\Services\UserLogService;
@@ -146,8 +147,22 @@ class PBI06_LogAktivitasAuditDuskTest extends DuskTestCase
         ]);
 
         $logService = app(UserLogService::class);
-        $logService->log('account_activated', $u1->id, ['is_active' => false], ['is_active' => true], 'Pengaktifan kembali akun', $a1->id);
-        $logService->log('role_changed', $u2->id, ['role' => 'warga'], ['role' => 'petugas'], 'Promosi staf', $a1->id);
+        $logService->log(UserLogData::from([
+            'action' => 'account_activated',
+            'targetUserId' => $u1->id,
+            'oldValue' => ['is_active' => false],
+            'newValue' => ['is_active' => true],
+            'reason' => 'Pengaktifan kembali akun',
+            'actorId' => $a1->id,
+        ]));
+        $logService->log(UserLogData::from([
+            'action' => 'role_changed',
+            'targetUserId' => $u2->id,
+            'oldValue' => ['role' => 'warga'],
+            'newValue' => ['role' => 'petugas'],
+            'reason' => 'Promosi staf',
+            'actorId' => $a1->id,
+        ]));
 
         $this->browse(function (Browser $browser) use ($a1, $u1, $u2) {
             $browser->loginAs($a1)

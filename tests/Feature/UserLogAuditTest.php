@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Data\UserLogData;
 use App\Models\User;
 use App\Models\UserLog;
 use App\Services\UserLogService;
@@ -196,8 +197,19 @@ class UserLogAuditTest extends TestCase
 
         // Buat log
         $logService = app(UserLogService::class);
-        $logService->log('role_changed', $targetUser->id, ['role' => 'warga'], ['role' => 'petugas'], 'Promosi', $admin->id);
-        $logService->log('account_activated', $targetUser->id, null, null, null, $admin->id);
+        $logService->log(UserLogData::from([
+            'action' => 'role_changed',
+            'targetUserId' => $targetUser->id,
+            'oldValue' => ['role' => 'warga'],
+            'newValue' => ['role' => 'petugas'],
+            'reason' => 'Promosi',
+            'actorId' => $admin->id,
+        ]));
+        $logService->log(UserLogData::from([
+            'action' => 'account_activated',
+            'targetUserId' => $targetUser->id,
+            'actorId' => $admin->id,
+        ]));
 
         $response = $this->actingAs($admin)->get(route('admin.user-logs.index', [
             'action' => 'role_changed',
@@ -233,12 +245,12 @@ class UserLogAuditTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
         $logService = app(UserLogService::class);
 
-        $log = $logService->log(
-            'password_changed',
-            $admin->id,
-            ['password' => 'secretPlainPassword123', 'remember_token' => 'token123'],
-            ['password' => bcrypt('newSecretPassword123'), 'password_confirmation' => 'newSecretPassword123']
-        );
+        $log = $logService->log(UserLogData::from([
+            'action' => 'password_changed',
+            'targetUserId' => $admin->id,
+            'oldValue' => ['password' => 'secretPlainPassword123', 'remember_token' => 'token123'],
+            'newValue' => ['password' => bcrypt('newSecretPassword123'), 'password_confirmation' => 'newSecretPassword123'],
+        ]));
 
         $rawLog = UserLog::find($log->id);
         $jsonString = json_encode($rawLog->toArray());
@@ -258,7 +270,14 @@ class UserLogAuditTest extends TestCase
         $targetUser = User::factory()->create(['name' => 'Target Log', 'role' => 'petugas']);
 
         $logService = app(UserLogService::class);
-        $logService->log('role_changed', $targetUser->id, ['role' => 'warga'], ['role' => 'petugas'], 'Ditugaskan', $admin->id);
+        $logService->log(UserLogData::from([
+            'action' => 'role_changed',
+            'targetUserId' => $targetUser->id,
+            'oldValue' => ['role' => 'warga'],
+            'newValue' => ['role' => 'petugas'],
+            'reason' => 'Ditugaskan',
+            'actorId' => $admin->id,
+        ]));
 
         $response = $this->actingAs($admin)->get(route('admin.users.show', $targetUser->id));
 
