@@ -194,6 +194,14 @@ Route::middleware('auth')->group(function () {
             Route::patch('/verifikasi/{id}/prioritas', [VerifikasiController::class, 'updatePrioritas'])
                 ->name('verifikasi.prioritas');
 
+            // PBI-42: Perhitungan & Pembaruan Skor Prioritas Pendukung
+            Route::post('/verifikasi/hitung-ulang-skor', [VerifikasiController::class, 'hitungSemuaSkor'])
+                ->name('verifikasi.hitung-semua-skor');
+
+            Route::post('/verifikasi/{id}/hitung-skor', [VerifikasiController::class, 'hitungSkor'])
+                ->whereNumber('id')
+                ->name('verifikasi.hitung-skor');
+
             // Fase 6: Disposisi Penugasan & Surat Tugas PDF
             Route::get('/disposisi', [DisposisiController::class, 'index'])
                 ->name('disposisi.index');
