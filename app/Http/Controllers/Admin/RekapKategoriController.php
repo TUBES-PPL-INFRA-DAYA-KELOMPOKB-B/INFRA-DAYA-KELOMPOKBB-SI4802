@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Services\RekapKategoriService;
 use App\Services\RekapService;
+use App\Support\Rekap\LaporanRekapTransformer;
+use App\Support\Rekap\RekapControllerSupport;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,7 +18,9 @@ class RekapKategoriController extends Controller
 {
     public function __construct(
         protected RekapService $rekapService,
-        protected RekapKategoriService $rekapKategoriService
+        protected RekapKategoriService $rekapKategoriService,
+        protected RekapControllerSupport $support,
+        protected LaporanRekapTransformer $transformer,
     ) {}
 
     /**
@@ -37,10 +41,7 @@ class RekapKategoriController extends Controller
 
         if (! $periodResult['valid']) {
             if ($request->expectsJson()) {
-                return response()->json([
-                    'message' => reset($periodResult['errors']),
-                    'errors' => collect($periodResult['errors'])->map(fn (string $msg): array => [$msg])->all(),
-                ], 422);
+                return $this->support->validationErrorJson($periodResult['errors']);
             }
 
             return $this->renderInvalidPeriodResponse(
@@ -173,22 +174,15 @@ class RekapKategoriController extends Controller
 
         // 2. Validasi periode & parameter halaman (AC39-18, TC39-33)
         $validationErrors = $periodResult['errors'];
-        $page = 1;
-        if ($request->query->has('page')) {
-            $rawPage = $request->query('page');
-            if (! is_scalar($rawPage) || ! preg_match('/^[1-9]\d*$/', trim((string) $rawPage))) {
-                $validationErrors['page'] = 'Nomor halaman tidak valid. Gunakan angka halaman minimal 1.';
-            } else {
-                $page = (int) trim((string) $rawPage);
-            }
+        $pageInfo = $this->support->validatePageNumber($request);
+        $page = $pageInfo['page'];
+        if ($pageInfo['error'] !== null) {
+            $validationErrors['page'] = $pageInfo['error'];
         }
 
         if ($validationErrors !== []) {
             if ($request->expectsJson()) {
-                return response()->json([
-                    'message' => reset($validationErrors),
-                    'errors' => collect($validationErrors)->map(fn (string $msg): array => [$msg])->all(),
-                ], 422);
+                return $this->support->validationErrorJson($validationErrors);
             }
 
             return response()->view('admin.rekap-kategori.show', [
@@ -265,45 +259,17 @@ class RekapKategoriController extends Controller
             $paginator = $detailData['laporanList'];
 
             return response()->json([
-                'periode' => [
-                    'tanggal_mulai' => $activePeriod['tanggal_mulai'],
-                    'tanggal_akhir' => $activePeriod['tanggal_akhir'],
-                    'label' => $this->rekapService->formatActivePeriodLabel(
-                        $activePeriod['tanggal_mulai'],
-                        $activePeriod['tanggal_akhir']
-                    ),
-                    'dasar_tanggal' => 'created_at',
-                    'waktu_pembaruan_wib' => $detailData['updated_at_wib']->format('Y-m-d H:i:s').' WIB',
-                ],
+                'periode' => $this->support->buildPeriodeMeta($activePeriod, $detailData['updated_at_wib']),
                 'kategori' => [
                     'kategori_id' => $resolvedCategory['kategori_id'],
                     'nama_kategori' => $resolvedCategory['nama_kategori'],
                     'is_missing_group' => $resolvedCategory['is_missing_group'],
                 ],
                 'ringkasan_kategori' => $detailData['stats'],
-                'pagination' => [
-                    'current_page' => $paginator->currentPage(),
-                    'last_page' => $paginator->lastPage(),
-                    'per_page' => $paginator->perPage(),
-                    'total' => $paginator->total(),
-                ],
-                'data' => $paginator->getCollection()->map(function ($item) {
-                    $namaKelurahan = $item->kelurahan?->nama_kelurahan;
-                    $namaKecamatan = $item->kelurahan?->kecamatan?->nama_kecamatan;
-                    $wilayah = ($namaKelurahan && $namaKecamatan)
-                        ? "Kel. {$namaKelurahan}, Kec. {$namaKecamatan}"
-                        : ($namaKelurahan ? "Kel. {$namaKelurahan} (Data wilayah tidak tersedia)" : 'Data wilayah tidak tersedia');
-
-                    return [
-                        'id' => $item->id,
-                        'nomor_tiket' => $item->nomor_tiket,
-                        'tanggal_laporan_wib' => $item->created_at?->copy()->setTimezone(RekapService::WIB_TIMEZONE)->format('Y-m-d H:i:s').' WIB',
-                        'judul' => $item->judul,
-                        'wilayah' => $wilayah,
-                        'status' => $item->status,
-                        'created_at' => $item->created_at?->copy()->setTimezone(RekapService::WIB_TIMEZONE)->toIso8601String(),
-                    ];
-                })->values(),
+                'pagination' => $this->support->buildPaginationMeta($paginator),
+                'data' => $paginator->getCollection()->map(
+                    fn ($item): array => $this->transformer->toCategoryDetailRow($item)
+                )->values(),
             ]);
         }
 
@@ -403,35 +369,7 @@ class RekapKategoriController extends Controller
      */
     protected function resolvePreviousValidPeriod(Request $request): ?array
     {
-        $appliedStart = $request->query('applied_mulai');
-        $appliedEnd = $request->query('applied_akhir');
-
-        if (is_string($appliedStart) && is_string($appliedEnd)) {
-            $check = $this->rekapService->validatePeriodInput($appliedStart, $appliedEnd, true);
-            if ($check['valid']) {
-                return [
-                    'tanggal_mulai' => $check['tanggal_mulai'],
-                    'tanggal_akhir' => $check['tanggal_akhir'],
-                ];
-            }
-        }
-
-        $sessionPeriod = $request->session()->get('rekap_kategori_last_valid_period');
-        if (is_array($sessionPeriod) && isset($sessionPeriod['tanggal_mulai'], $sessionPeriod['tanggal_akhir'])) {
-            $check = $this->rekapService->validatePeriodInput(
-                $sessionPeriod['tanggal_mulai'],
-                $sessionPeriod['tanggal_akhir'],
-                true
-            );
-            if ($check['valid']) {
-                return [
-                    'tanggal_mulai' => $check['tanggal_mulai'],
-                    'tanggal_akhir' => $check['tanggal_akhir'],
-                ];
-            }
-        }
-
-        return null;
+        return $this->support->resolvePreviousValidPeriod($request, 'rekap_kategori_last_valid_period');
     }
 
     /**
@@ -441,16 +379,8 @@ class RekapKategoriController extends Controller
     protected function buildIndexJsonResponse(array $activePeriod, array $summaryData): JsonResponse
     {
         return response()->json([
-            'periode' => [
-                'tanggal_mulai' => $activePeriod['tanggal_mulai'],
-                'tanggal_akhir' => $activePeriod['tanggal_akhir'],
-                'label' => $this->rekapService->formatActivePeriodLabel(
-                    $activePeriod['tanggal_mulai'],
-                    $activePeriod['tanggal_akhir']
-                ),
-                'dasar_tanggal' => 'created_at',
+            'periode' => $this->support->buildPeriodeMeta($activePeriod, $summaryData['updated_at_wib']) + [
                 'status_dasar' => 'status_terbaru',
-                'waktu_pembaruan_wib' => $summaryData['updated_at_wib']->format('Y-m-d H:i:s').' WIB',
             ],
             'ringkasan_keseluruhan' => $summaryData['overall'],
             'kategori' => $summaryData['rows'],

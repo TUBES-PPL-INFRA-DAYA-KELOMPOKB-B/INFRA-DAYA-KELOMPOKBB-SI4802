@@ -38,7 +38,14 @@ class LaporanController extends Controller
 
         return view('warga.laporan.index', compact('laporanList', 'status', 'hasAnyLaporan'));
     }
+private function ensureGuestOrWarga(): void
+{
+    $user = auth()->user();
 
+    if ($user !== null && !$user->isWarga()) {
+        abort(403, 'Halaman ini hanya dapat diakses oleh tamu atau warga.');
+    }
+}
     public function pilihWilayah(Request $request): View
     {
         $this->ensureGuestOrWarga();

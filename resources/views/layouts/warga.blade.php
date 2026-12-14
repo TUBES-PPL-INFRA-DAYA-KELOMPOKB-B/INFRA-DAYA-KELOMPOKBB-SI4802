@@ -40,8 +40,7 @@
                     <a href="{{ url('/') }}" class="px-4 py-2 rounded-lg transition-all {{ request()->is('/') ? 'text-white bg-white/10 font-bold shadow-xs' : 'text-slate-300 hover:text-white hover:bg-white/5' }}">
                         Beranda
                     </a>
-                    <a href="{{ route('laporan.publik.index', [], false) }}" dusk="nav-daftar-laporan" class="px-4 py-2 rounded-lg transition-all {{ request()->routeIs('laporan.publik.*') ? 'text-white bg-white/10 font-bold shadow-xs' : 'text-slate-300 hover:text-white hover:bg-white/5' }}">
-                        Daftar Laporan
+                    <a href="{{ Route::has('laporan.publik.index') ? route('laporan.publik.index', [], false) : '#' }}"
                     </a>
                     <a href="{{ route('peta.publik', [], false) }}" class="px-4 py-2 rounded-lg transition-all {{ request()->routeIs('peta.publik*') ? 'text-white bg-white/10 font-bold shadow-xs' : 'text-slate-300 hover:text-white hover:bg-white/5' }}">
                         Peta Publik

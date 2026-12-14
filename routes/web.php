@@ -7,7 +7,7 @@ use App\Http\Controllers\Admin\KelurahanController;
 use App\Http\Controllers\Admin\PetugasController;
 use App\Http\Controllers\Admin\RekapController;
 use App\Http\Controllers\Admin\RekapKategoriController;
-// use App\Http\Controllers\Admin\SuratTugasController;
+use App\Http\Controllers\Admin\SuratTugasController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\UserLogController;
 use App\Http\Controllers\Admin\VerifikasiController;
@@ -37,7 +37,13 @@ Route::get('/', function () {
     return view('welcome');
 })->name('home');
 
-Route::get('/peta-publik', [PetaPublikController::class, 'index'])
+// Daftar Laporan Publik
+Route::get('/laporan-publik', [LaporanPublikController::class, 'index'])
+    ->name('laporan.publik.index');
+
+// Detail Laporan Publik
+Route::get('/laporan-publik/{laporan}', [LaporanPublikController::class, 'show'])
+    ->name('laporan.publik.show');Route::get('/peta-publik', [PetaPublikController::class, 'index'])
     ->name('peta.publik');
 
 Route::get('/api/peta-publik/markers', [PetaPublikController::class, 'markers'])
@@ -180,11 +186,18 @@ Route::middleware('auth')->group(function () {
             Route::get('/disposisi/{id}/pdf', [DisposisiController::class, 'cetakPdf'])
                 ->name('disposisi.pdf');
 
-            // PBI-18: Pencetakan Surat Tugas (IFD-17) - Pending controller
-            // Route::get('/surat-tugas', [SuratTugasController::class, 'index'])->name('surat-tugas.index');
-            // Route::get('/surat-tugas/{id}', [SuratTugasController::class, 'show'])->name('surat-tugas.show');
-            // Route::get('/surat-tugas/{id}/pdf', [SuratTugasController::class, 'pdf'])->name('surat-tugas.pdf');
-            // Route::get('/surat-tugas/{id}/cetak', [SuratTugasController::class, 'cetak'])->name('surat-tugas.cetak');
+            // PBI-18: Pencetakan Surat Tugas (IFD-17)
+Route::get('/surat-tugas', [SuratTugasController::class, 'index'])
+    ->name('surat-tugas.index');
+
+Route::get('/surat-tugas/{id}', [SuratTugasController::class, 'show'])
+    ->name('surat-tugas.show');
+
+Route::get('/surat-tugas/{id}/pdf', [SuratTugasController::class, 'pdf'])
+    ->name('surat-tugas.pdf');
+
+Route::get('/surat-tugas/{id}/cetak', [SuratTugasController::class, 'cetak'])
+    ->name('surat-tugas.cetak');
 
             // Fase 11 & PBI-37: Rekap Laporan Periodik & Ekspor
             Route::get('/rekap', [RekapController::class, 'index'])

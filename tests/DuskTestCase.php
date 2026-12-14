@@ -8,11 +8,34 @@ use Facebook\WebDriver\Remote\RemoteWebDriver;
 use Illuminate\Support\Collection;
 use Laravel\Dusk\Browser;
 use Laravel\Dusk\TestCase as BaseTestCase;
+use PHPUnit\Framework\Attributes\AfterClass;
 use PHPUnit\Framework\Attributes\BeforeClass;
+use Tests\Support\ScenarioMap;
 use Tests\Support\SlowBrowser;
 
 abstract class DuskTestCase extends BaseTestCase
 {
+    protected static ?string $activeScenarioId = null;
+
+    protected static bool $shutdownRegistered = false;
+
+    public function createApplication()
+    {
+        $prev = set_error_handler(function (int $severity, string $message, string $file, int $line) use (&$prev) {
+            if ($severity === E_DEPRECATED || $severity === E_USER_DEPRECATED) {
+                return true;
+            }
+
+            return $prev ? $prev($severity, $message, $file, $line) : false;
+        });
+
+        try {
+            return parent::createApplication();
+        } finally {
+            restore_error_handler();
+            error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED);
+        }
+    }
     /**
      * Prepare for Dusk test execution.
      */
@@ -43,9 +66,20 @@ abstract class DuskTestCase extends BaseTestCase
         // Jangan matikan ChromeDriver antar test class agar koneksi port 9515 di Windows selalu stabil
     }
 
+    #[AfterClass]
+    public static function tearDownDuskClass()
+    {
+        // Jangan tutup Chrome antar-class agar browser tetap terbuka selama masih satu Test Scenario (TS).
+        // Penutupan dilakukan di browse() saat pindah TS dan di shutdown pada akhir eksekusi.
+        foreach (static::$afterClassCallbacks as $callback) {
+            $callback();
+        }
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
+        error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED);
 
         Browser::$supportsRemoteLogs = [];
 
@@ -162,6 +196,12 @@ abstract class DuskTestCase extends BaseTestCase
      */
     protected function newBrowser($driver)
     {
+        $classShort = (new \ReflectionClass($this))->getShortName();
+        $methodName = method_exists($this, 'name') ? $this->name() : '';
+        $scenario = ScenarioMap::resolve($classShort, $methodName);
+
+        SlowBrowser::setScenarioName($scenario);
+
         return new SlowBrowser($driver);
     }
 
@@ -173,28 +213,93 @@ abstract class DuskTestCase extends BaseTestCase
      */
     public function browse(\Closure $callback)
     {
-        parent::browse(function (...$browsers) use ($callback) {
-            $callback(...$browsers);
+        $classShort = (new \ReflectionClass($this))->getShortName();
+        $methodName = method_exists($this, 'name') ? $this->name() : '';
+        $scenarioId = ScenarioMap::scenarioId($classShort);
+        $scenarioLabel = ScenarioMap::resolve($classShort, $methodName);
 
-            $endPause = (int) env('DUSK_END_PAUSE', 1500);
-            if ($endPause > 0 && isset($browsers[0])) {
-                $browsers[0]->pause($endPause);
+        SlowBrowser::setScenarioName($scenarioLabel);
+
+        if (static::$activeScenarioId !== null && static::$activeScenarioId !== $scenarioId) {
+            try {
+                static::closeAll();
+            } catch (\Throwable $e) {
+                // Abaikan jika browser sudah tertutup
+            }
+        } elseif (static::$activeScenarioId === $scenarioId && static::$browsers->isNotEmpty()) {
+            foreach (static::$browsers as $existingBrowser) {
+                try {
+                    $existingBrowser->driver->manage()->deleteAllCookies();
+                } catch (\Throwable $e) {
+                    // Abaikan jika gagal hapus cookie
+                }
+            }
+        }
+
+        static::$activeScenarioId = $scenarioId;
+
+        if (! static::$shutdownRegistered) {
+            static::$shutdownRegistered = true;
+            register_shutdown_function(function () {
+                try {
+                    static::closeAll();
+                } catch (\Throwable $e) {
+                    // Abaikan
+                }
+            });
+        }
+
+        parent::browse(function (...$browsers) use ($callback) {
+            if (isset($browsers[0]) && $browsers[0] instanceof SlowBrowser) {
+                $browsers[0]->showHud('Memulai skenario...');
+            }
+
+            $startPause = (int) env('DUSK_START_PAUSE', 800);
+            if ($startPause > 0 && isset($browsers[0])) {
+                $browsers[0]->pause($startPause);
+            }
+
+            $failed = false;
+            try {
+                $callback(...$browsers);
+            } catch (\Throwable $e) {
+                $failed = true;
+                if (isset($browsers[0]) && $browsers[0] instanceof SlowBrowser) {
+                    $browsers[0]->showHud('GAGAL: '.$e->getMessage(), '#dc2626');
+                }
+                throw $e;
+            } finally {
+                if (! $failed && isset($browsers[0]) && $browsers[0] instanceof SlowBrowser) {
+                    $browsers[0]->showHud('PASSED — Test case selesai!', '#16a34a');
+                }
+
+                $endPause = (int) env('DUSK_END_PAUSE', 2000);
+                if ($endPause > 0 && isset($browsers[0])) {
+                    try {
+                        $browsers[0]->pause($endPause);
+                    } catch (\Throwable $e) {
+                        // Abaikan jika browser sudah tertutup
+                    }
+                }
             }
         });
     }
 
     /**
-     * Tutup browser secara bersih setelah setiap test method selesai
-     * untuk mencegah kebocoran sesi, tab gantung, atau crash ChromeDriver di Windows.
+     * Hanya tutup browser di tearDown jika bukan bagian dari test skenario yang berurutan;
+     * untuk TS yang sama, browser tetap terbuka dan baru ditutup saat pindah ke TS berikutnya.
      */
     protected function tearDown(): void
     {
         parent::tearDown();
 
-        try {
-            static::closeAll();
-        } catch (\Throwable $e) {
-            // Abaikan jika browser sudah tertutup
+        $classShort = (new \ReflectionClass($this))->getShortName();
+        if (ScenarioMap::scenarioId($classShort) === null) {
+            try {
+                static::closeAll();
+            } catch (\Throwable $e) {
+                // Abaikan jika browser sudah tertutup
+            }
         }
     }
 }
