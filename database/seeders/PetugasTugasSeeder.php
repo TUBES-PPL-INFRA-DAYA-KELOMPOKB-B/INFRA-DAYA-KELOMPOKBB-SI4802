@@ -96,11 +96,11 @@ class PetugasTugasSeeder extends Seeder
         );
 
         $katJalan = KategoriInfrastruktur::firstOrCreate(
-            ['nama_kategori' => 'Jalan Raya/Trotoar'],
+            ['nama_kategori' => 'Jalan Raya / Trotoar'],
             ['bobot_prioritas' => 3, 'deskripsi' => 'Kerusakan fisik jalan, aspal berlubang, dan trotoar']
         );
         $katDrainase = KategoriInfrastruktur::firstOrCreate(
-            ['nama_kategori' => 'Saluran Drainase/Gorong-gorong'],
+            ['nama_kategori' => 'Saluran Drainase / Gorong-gorong'],
             ['bobot_prioritas' => 3, 'deskripsi' => 'Saluran mampet, gorong-gorong jebol atau banjir']
         );
         $katPju = KategoriInfrastruktur::firstOrCreate(
@@ -108,7 +108,7 @@ class PetugasTugasSeeder extends Seeder
             ['bobot_prioritas' => 2, 'deskripsi' => 'Lampu PJU mati atau instalasi kabel rusak']
         );
         $katJembatan = KategoriInfrastruktur::firstOrCreate(
-            ['nama_kategori' => 'Jembatan/Tanggul Air'],
+            ['nama_kategori' => 'Jembatan / Tanggul Air'],
             ['bobot_prioritas' => 3, 'deskripsi' => 'Kerusakan fisik jembatan atau tanggul sungai']
         );
 
