@@ -88,9 +88,11 @@ trait SeedsPbi36KpiData
             );
         }
 
+        Schema::disableForeignKeyConstraints();
         LaporanKerusakan::query()->delete();
         Kelurahan::query()->delete();
         Kecamatan::query()->delete();
+        Schema::enableForeignKeyConstraints();
 
         $this->kelurahanMap = [];
         foreach (self::KECAMATAN_BANDUNG_30 as $idx => $nama) {
@@ -102,7 +104,7 @@ trait SeedsPbi36KpiData
 
             $this->kelurahanMap[$nama] = Kelurahan::create([
                 'kecamatan_id' => $kec->id,
-                'kode_kelurahan' => "{$kode}.1001",
+                'kode_kelurahan' => sprintf('3273%02d1001', $idx + 1),
                 'nama_kelurahan' => "Kelurahan {$nama}",
             ]);
         }

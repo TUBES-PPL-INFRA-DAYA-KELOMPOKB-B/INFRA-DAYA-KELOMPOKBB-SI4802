@@ -85,9 +85,11 @@ trait SeedsPbi35RankingData
         );
 
         // Bersihkan data uji pada database testing terisolasi agar tepat 30 kecamatan & 10 laporan fixture
+        Schema::disableForeignKeyConstraints();
         LaporanKerusakan::query()->delete();
         Kelurahan::query()->delete();
         Kecamatan::query()->delete();
+        Schema::enableForeignKeyConstraints();
 
         $this->kelurahanMap = [];
         foreach (self::KECAMATAN_BANDUNG_30 as $idx => $nama) {
@@ -99,7 +101,7 @@ trait SeedsPbi35RankingData
 
             $this->kelurahanMap[$nama] = Kelurahan::create([
                 'kecamatan_id' => $kec->id,
-                'kode_kelurahan' => "{$kode}.1001",
+                'kode_kelurahan' => sprintf('3273%02d1001', $idx + 1),
                 'nama_kelurahan' => "Kelurahan {$nama}",
             ]);
         }

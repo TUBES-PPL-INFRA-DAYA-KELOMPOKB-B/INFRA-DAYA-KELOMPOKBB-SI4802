@@ -76,18 +76,20 @@ trait SeedsPbi34TrendData
             ]
         );
 
-        $this->kecamatan = Kecamatan::firstOrCreate(
-            ['kode_kecamatan' => '32.73.01'],
-            ['nama_kecamatan' => 'Coblong']
-        );
+        $this->kecamatan = Kecamatan::where('nama_kecamatan', 'Coblong')->first()
+            ?? Kecamatan::firstOrCreate(
+                ['kode_kecamatan' => 'BDG-P34'],
+                ['nama_kecamatan' => 'Coblong']
+            );
 
-        $this->kelurahan = Kelurahan::firstOrCreate(
-            ['kode_kelurahan' => '32.73.01.1001'],
-            [
-                'kecamatan_id' => $this->kecamatan->id,
-                'nama_kelurahan' => 'Dago',
-            ]
-        );
+        $this->kelurahan = Kelurahan::where('kecamatan_id', $this->kecamatan->id)->first()
+            ?? Kelurahan::firstOrCreate(
+                ['kode_kelurahan' => 'BDG-P34-01'],
+                [
+                    'kecamatan_id' => $this->kecamatan->id,
+                    'nama_kelurahan' => 'Dago',
+                ]
+            );
 
         $this->kategori = KategoriInfrastruktur::firstOrCreate(
             ['nama_kategori' => 'Jalan'],

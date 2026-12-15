@@ -55,31 +55,35 @@ trait SeedsVerifikasiData
             ]
         );
 
-        $this->kecamatanCoblong = Kecamatan::firstOrCreate(
-            ['kode_kecamatan' => '32.73.01'],
-            ['nama_kecamatan' => 'Coblong']
-        );
+        $this->kecamatanCoblong = Kecamatan::where('nama_kecamatan', 'Coblong')->first()
+            ?? Kecamatan::firstOrCreate(
+                ['kode_kecamatan' => 'BDG-V01'],
+                ['nama_kecamatan' => 'Coblong']
+            );
 
-        $this->kecamatanGedebage = Kecamatan::firstOrCreate(
-            ['kode_kecamatan' => '32.73.02'],
-            ['nama_kecamatan' => 'Gedebage']
-        );
+        $this->kecamatanGedebage = Kecamatan::where('nama_kecamatan', 'Gedebage')->first()
+            ?? Kecamatan::firstOrCreate(
+                ['kode_kecamatan' => 'BDG-V02'],
+                ['nama_kecamatan' => 'Gedebage']
+            );
 
-        $kelurahanCoblong = Kelurahan::firstOrCreate(
-            ['kode_kelurahan' => '32.73.01.1001'],
-            [
-                'kecamatan_id' => $this->kecamatanCoblong->id,
-                'nama_kelurahan' => 'Dago',
-            ]
-        );
+        $kelurahanCoblong = Kelurahan::where('kecamatan_id', $this->kecamatanCoblong->id)->first()
+            ?? Kelurahan::firstOrCreate(
+                ['kode_kelurahan' => 'BDG-V01-01'],
+                [
+                    'kecamatan_id' => $this->kecamatanCoblong->id,
+                    'nama_kelurahan' => 'Dago',
+                ]
+            );
 
-        $kelurahanGedebage = Kelurahan::firstOrCreate(
-            ['kode_kelurahan' => '32.73.02.1001'],
-            [
-                'kecamatan_id' => $this->kecamatanGedebage->id,
-                'nama_kelurahan' => 'Cisaranten Kidul',
-            ]
-        );
+        $kelurahanGedebage = Kelurahan::where('kecamatan_id', $this->kecamatanGedebage->id)->first()
+            ?? Kelurahan::firstOrCreate(
+                ['kode_kelurahan' => 'BDG-V02-01'],
+                [
+                    'kecamatan_id' => $this->kecamatanGedebage->id,
+                    'nama_kelurahan' => 'Cisaranten Kidul',
+                ]
+            );
 
         $this->kategoriJalan = KategoriInfrastruktur::firstOrCreate(
             ['nama_kategori' => 'Jalan'],
@@ -98,7 +102,7 @@ trait SeedsVerifikasiData
         );
 
         // Laporan 1: INFRA-001 (Jalan, Coblong, Menunggu Verifikasi, dibuat 2 hari lalu)
-        $this->lap1 = LaporanKerusakan::firstOrCreate(
+        $this->lap1 = LaporanKerusakan::updateOrCreate(
             ['nomor_tiket' => 'INFRA-001'],
             [
                 'warga_id' => $this->warga->id,
@@ -111,17 +115,15 @@ trait SeedsVerifikasiData
                 'foto_bukti_sebelum' => 'laporan/sebelum/test1.jpg',
                 'status' => 'menunggu_verifikasi',
                 'prioritas' => 'sedang',
+                'alasan_penolakan' => null,
             ]
         );
-        $this->lap1->status = 'menunggu_verifikasi';
-        $this->lap1->prioritas = 'sedang';
-        $this->lap1->alasan_penolakan = null;
         $this->lap1->timestamps = false;
         $this->lap1->created_at = Carbon::now()->subDays(2);
         $this->lap1->save();
 
         // Laporan 2: INFRA-002 (Drainase, Gedebage, Diproses, dibuat 5 hari lalu)
-        $this->lap2 = LaporanKerusakan::firstOrCreate(
+        $this->lap2 = LaporanKerusakan::updateOrCreate(
             ['nomor_tiket' => 'INFRA-002'],
             [
                 'warga_id' => $this->warga->id,
@@ -134,17 +136,15 @@ trait SeedsVerifikasiData
                 'foto_bukti_sebelum' => 'laporan/sebelum/test2.jpg',
                 'status' => 'diproses',
                 'prioritas' => 'tinggi',
+                'alasan_penolakan' => null,
             ]
         );
-        $this->lap2->status = 'diproses';
-        $this->lap2->prioritas = 'tinggi';
-        $this->lap2->alasan_penolakan = null;
         $this->lap2->timestamps = false;
         $this->lap2->created_at = Carbon::now()->subDays(5);
         $this->lap2->save();
 
         // Laporan 3: INFRA-003 (Jalan, Coblong, Selesai, dibuat 7 hari lalu)
-        $this->lap3 = LaporanKerusakan::firstOrCreate(
+        $this->lap3 = LaporanKerusakan::updateOrCreate(
             ['nomor_tiket' => 'INFRA-003'],
             [
                 'warga_id' => $this->warga->id,
@@ -157,11 +157,9 @@ trait SeedsVerifikasiData
                 'foto_bukti_sebelum' => 'laporan/sebelum/test3.jpg',
                 'status' => 'selesai',
                 'prioritas' => 'sedang',
+                'alasan_penolakan' => null,
             ]
         );
-        $this->lap3->status = 'selesai';
-        $this->lap3->prioritas = 'sedang';
-        $this->lap3->alasan_penolakan = null;
         $this->lap3->timestamps = false;
         $this->lap3->created_at = Carbon::now()->subDays(7);
         $this->lap3->save();

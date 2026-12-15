@@ -11,6 +11,14 @@ class DashboardFilterValidator
 {
     private const ALLOWED_PERIODES = ['harian', 'mingguan', 'bulanan', 'tahunan'];
 
+    private const DATE_FORMAT_RULE = 'date_format:Y-m-d';
+
+    private const ISO_DATE_PATTERN = '/^\d{4}-\d{2}-\d{2}$/';
+
+    private const ERR_INVALID_DATE_FORMAT = 'Format rentang tanggal tidak valid.';
+
+    private const ERR_PAIRED_DATE_REQUIRED = 'Rentang tanggal tidak valid. Tanggal awal dan tanggal akhir harus diisi secara berpasangan.';
+
     private const PERIODE_LABELS = [
         'harian' => 'Harian',
         'mingguan' => 'Mingguan',
@@ -88,20 +96,20 @@ class DashboardFilterValidator
     public function makeTrendValidator(Request $request): ValidationValidator
     {
         $tanggalMulai = $this->queryString($request, 'tanggal_mulai');
-        $tanggalAkhirRules = ['nullable', 'date_format:Y-m-d'];
+        $tanggalAkhirRules = ['nullable', self::DATE_FORMAT_RULE];
 
-        if ($tanggalMulai !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggalMulai)) {
+        if ($tanggalMulai !== null && preg_match(self::ISO_DATE_PATTERN, $tanggalMulai)) {
             $tanggalAkhirRules[] = 'after_or_equal:tanggal_mulai';
         }
 
         return Validator::make($request->query(), [
             'periode' => ['nullable', 'in:harian,mingguan,bulanan,tahunan'],
-            'tanggal_mulai' => ['nullable', 'date_format:Y-m-d'],
+            'tanggal_mulai' => ['nullable', self::DATE_FORMAT_RULE],
             'tanggal_akhir' => $tanggalAkhirRules,
         ], [
             'periode.in' => 'Jenis periode tidak valid. Pilih harian, mingguan, bulanan, atau tahunan.',
-            'tanggal_mulai.date_format' => 'Format rentang tanggal tidak valid.',
-            'tanggal_akhir.date_format' => 'Format rentang tanggal tidak valid.',
+            'tanggal_mulai.date_format' => self::ERR_INVALID_DATE_FORMAT,
+            'tanggal_akhir.date_format' => self::ERR_INVALID_DATE_FORMAT,
             'tanggal_akhir.after_or_equal' => 'Tanggal awal tidak boleh lebih besar daripada tanggal akhir.',
         ]);
     }
@@ -111,8 +119,8 @@ class DashboardFilterValidator
      */
     public function makePairedDateValidator(?string $tanggalMulai, ?string $tanggalAkhir): ValidationValidator
     {
-        $tanggalAkhirRules = ['nullable', 'required_with:tanggal_mulai', 'date_format:Y-m-d'];
-        if ($tanggalMulai !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggalMulai)) {
+        $tanggalAkhirRules = ['nullable', 'required_with:tanggal_mulai', self::DATE_FORMAT_RULE];
+        if ($tanggalMulai !== null && preg_match(self::ISO_DATE_PATTERN, $tanggalMulai)) {
             $tanggalAkhirRules[] = 'after_or_equal:tanggal_mulai';
         }
 
@@ -120,13 +128,13 @@ class DashboardFilterValidator
             'tanggal_mulai' => $tanggalMulai,
             'tanggal_akhir' => $tanggalAkhir,
         ], [
-            'tanggal_mulai' => ['nullable', 'required_with:tanggal_akhir', 'date_format:Y-m-d'],
+            'tanggal_mulai' => ['nullable', 'required_with:tanggal_akhir', self::DATE_FORMAT_RULE],
             'tanggal_akhir' => $tanggalAkhirRules,
         ], [
-            'tanggal_mulai.required_with' => 'Rentang tanggal tidak valid. Tanggal awal dan tanggal akhir harus diisi secara berpasangan.',
-            'tanggal_akhir.required_with' => 'Rentang tanggal tidak valid. Tanggal awal dan tanggal akhir harus diisi secara berpasangan.',
-            'tanggal_mulai.date_format' => 'Format rentang tanggal tidak valid.',
-            'tanggal_akhir.date_format' => 'Format rentang tanggal tidak valid.',
+            'tanggal_mulai.required_with' => self::ERR_PAIRED_DATE_REQUIRED,
+            'tanggal_akhir.required_with' => self::ERR_PAIRED_DATE_REQUIRED,
+            'tanggal_mulai.date_format' => self::ERR_INVALID_DATE_FORMAT,
+            'tanggal_akhir.date_format' => self::ERR_INVALID_DATE_FORMAT,
             'tanggal_akhir.after_or_equal' => 'Rentang tanggal tidak valid. Tanggal awal tidak boleh lebih besar daripada tanggal akhir.',
         ]);
     }
