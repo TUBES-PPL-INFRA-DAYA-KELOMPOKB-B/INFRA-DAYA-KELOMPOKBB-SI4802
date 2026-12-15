@@ -76,7 +76,6 @@
                 <!-- Right Action Buttons (Sign in + High-contrast Pill Button) -->
                 <div class="hidden md:flex items-center gap-4">
                     @auth
-<<<<<<< HEAD
                         @if (auth()->user()->isWarga())
                             @php
                                 $navDropdownUnreadList = \App\Models\Notifikasi::forUser((int) auth()->id())
@@ -153,9 +152,6 @@
                                 </div>
                             </div>
                         @endif
-=======
-                        <x-notifikasi-bell variant="dark" />
->>>>>>> d9990c816df09bbe07533bbe268629ebf63a1448
                         <!-- User Menu -->
                         <div class="relative" x-data="{ open: false }" @click.outside="open = false">
                             <button @click="open = !open" class="flex items-center gap-2.5 rounded-xl p-1.5 hover:bg-white/10 transition-colors text-white">

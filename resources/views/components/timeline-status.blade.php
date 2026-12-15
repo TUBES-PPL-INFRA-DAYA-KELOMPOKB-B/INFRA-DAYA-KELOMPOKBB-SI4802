@@ -221,10 +221,10 @@
     <div
         id="{{ $modalId }}"
         dusk="modal-bukti-penyelesaian"
-        class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+        class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
         onclick="if (event.target === this) closeProofModal('{{ $modalId }}')"
     >
-        <div class="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+        <div class="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl border border-slate-200 space-y-4">
             <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
                 <div>
                     <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Bukti Penyelesaian Pekerjaan</span>
@@ -242,12 +242,12 @@
                 </button>
             </div>
 
-            <div class="rounded-xl overflow-hidden border border-slate-200 bg-slate-100 flex items-center justify-center max-h-80">
+            <div class="rounded-xl overflow-hidden border border-slate-200 bg-slate-100 flex items-center justify-center max-h-64">
                 @if(!empty($proof['foto_bukti_sesudah']))
                     <img
                         src="{{ asset('storage/' . $proof['foto_bukti_sesudah']) }}"
                         alt="Foto Bukti Penyelesaian {{ $laporan->nomor_tiket }}"
-                        class="w-full h-auto max-h-80 object-contain"
+                        class="w-full h-auto max-h-64 object-contain"
                         dusk="modal-proof-image"
                     >
                 @else

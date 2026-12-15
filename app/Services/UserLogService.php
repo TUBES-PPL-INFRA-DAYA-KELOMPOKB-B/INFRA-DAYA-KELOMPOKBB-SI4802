@@ -25,6 +25,7 @@ class UserLogService
             'actor_id' => $actorId,
             'target_user_id' => $targetUserId,
             'action' => $data->action,
+            // [PBI-06] Hapus field sensitif (password/token) agar tidak pernah tersimpan di tabel audit log
             'old_value' => $this->sanitizeValues($data->oldValue, ['password', 'remember_token']),
             'new_value' => $this->sanitizeValues($data->newValue, ['password', 'password_confirmation', 'remember_token']),
             'reason' => $data->reason,

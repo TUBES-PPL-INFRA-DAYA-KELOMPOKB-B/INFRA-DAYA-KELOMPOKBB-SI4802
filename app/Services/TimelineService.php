@@ -18,8 +18,12 @@ class TimelineService
      *     proof: array<string, mixed>
      * }
      */
+    /**
+     * [PBI-25] Menyusun data linimasa 3 tahap (Diajukan -> Diproses -> Hasil Akhir) beserta bukti perbaikan.
+     */
     public function buildTimeline(LaporanKerusakan $laporan): array
     {
+        // Muat relasi yang belum ter-load untuk mencegah N+1 query saat render linimasa
         $laporan->loadMissing(['disposisi.petugas', 'riwayatStatus']);
 
         $status = (string) $laporan->status;
@@ -75,6 +79,9 @@ class TimelineService
         ]);
     }
 
+    /**
+     * [PBI-25] Memetakan status laporan ke state tahap ke-2 (pending/active/completed/skipped).
+     */
     protected function resolveProcessedState(string $status): string
     {
         return match ($status) {

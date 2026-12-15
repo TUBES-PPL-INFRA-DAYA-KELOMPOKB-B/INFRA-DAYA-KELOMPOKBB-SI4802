@@ -55,6 +55,7 @@ class LaporanService
             $query->where('status', $filteredStatus);
         }
 
+        // Isolasi data milik warga aktif + pertahankan query string filter saat pindah halaman
         return $query
             ->where('warga_id', $wargaId)
             ->orderBy('created_at', 'desc')

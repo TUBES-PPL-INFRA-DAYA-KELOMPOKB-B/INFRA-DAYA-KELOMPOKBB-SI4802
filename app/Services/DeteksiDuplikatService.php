@@ -165,21 +165,80 @@ class DeteksiDuplikatService
         }
 
         $kelurahanSama = $laporan->kelurahan_id && (int) $laporan->kelurahan_id === (int) $kandidat->kelurahan_id;
+        [$coordsValid, $jarakMeter, $lokasiDekat] = $this->evaluasiJarak($laporan, $kandidat, $radiusMeter);
+        [$judulSim, $descSim, $textSim, $hasDesc] = $this->evaluasiKemiripanTeks($laporan, $kandidat);
 
-        $coordsValid = $this->hasValidCoordinates($laporan) && $this->hasValidCoordinates($kandidat);
-        $jarakMeter = null;
-        $lokasiDekat = false;
+        $textMatches = $judulSim >= $textThreshold
+            || ($descSim !== null && $descSim >= $textThreshold)
+            || $textSim >= $textThreshold;
 
-        if ($coordsValid) {
-            $jarakMeter = round($this->hitungJarakMeter(
-                (float) $laporan->latitude,
-                (float) $laporan->longitude,
-                (float) $kandidat->latitude,
-                (float) $kandidat->longitude
-            ), 2);
-            $lokasiDekat = $jarakMeter <= $radiusMeter;
+        $regionAndTextMatch = $kelurahanSama
+            && $textMatches
+            && (! $coordsValid || $jarakMeter <= $maxKelurahanDistance);
+
+        if (! $lokasiDekat && ! $regionAndTextMatch) {
+            return null;
         }
 
+        $finalScore = $this->hitungSkorKomposit(
+            $kategoriSama,
+            $lokasiDekat,
+            $kelurahanSama,
+            $coordsValid,
+            $jarakMeter,
+            $radiusMeter,
+            $textSim
+        );
+
+        if ($finalScore < $minCompositeScore) {
+            return null;
+        }
+
+        $reasons = $this->susunAlasanIndikasi([
+            'kandidat' => $kandidat,
+            'kategoriSama' => $kategoriSama,
+            'lokasiDekat' => $lokasiDekat,
+            'jarakMeter' => $jarakMeter,
+            'kelurahanSama' => $kelurahanSama,
+            'judulSim' => $judulSim,
+            'descSim' => $descSim,
+            'textThreshold' => $textThreshold,
+            'coordsValid' => $coordsValid,
+            'hasDesc' => $hasDesc,
+        ]);
+
+        return [
+            'kandidat' => $kandidat,
+            'nilai_kemiripan' => $finalScore,
+            'jarak_meter' => $jarakMeter,
+            'alasan_indikasi' => implode('; ', $reasons),
+        ];
+    }
+
+    /**
+     * @return array{0: bool, 1: float|null, 2: bool}
+     */
+    protected function evaluasiJarak(LaporanKerusakan $laporan, LaporanKerusakan $kandidat, float $radiusMeter): array
+    {
+        if (! ($this->hasValidCoordinates($laporan) && $this->hasValidCoordinates($kandidat))) {
+            return [false, null, false];
+        }
+
+        $jarakMeter = round($this->hitungJarakMeter(
+            (float) $laporan->latitude,
+            (float) $laporan->longitude,
+            (float) $kandidat->latitude,
+            (float) $kandidat->longitude
+        ), 2);
+
+        return [true, $jarakMeter, $jarakMeter <= $radiusMeter];
+    }
+
+    /**
+     * @return array{0: float, 1: float|null, 2: float, 3: bool}
+     */
+    protected function evaluasiKemiripanTeks(LaporanKerusakan $laporan, LaporanKerusakan $kandidat): array
+    {
         $judulSim = $this->hitungKemiripanTeks($laporan->judul, $kandidat->judul);
         $hasDesc = trim((string) ($laporan->deskripsi_kondisi ?? '')) !== ''
             && trim((string) ($kandidat->deskripsi_kondisi ?? '')) !== '';
@@ -192,27 +251,19 @@ class DeteksiDuplikatService
             $textSim = $judulSim;
         }
 
-        $textMatches = $judulSim >= $textThreshold
-            || ($descSim !== null && $descSim >= $textThreshold)
-            || $textSim >= $textThreshold;
+        return [$judulSim, $descSim, $textSim, $hasDesc];
+    }
 
-        // Kualifikasi kandidat:
-        // 1. Lokasi koordinat berada dalam radius (lokasiDekat) -> terindikasi mirip
-        // 2. Wilayah administratif (kelurahan) sama DAN ada kemiripan teks judul/deskripsi,
-        //    serta (jika koordinat tersedia) jaraknya tidak melebihi batas kelurahan.
-        $regionAndTextMatch = $kelurahanSama
-            && $textMatches
-            && (! $coordsValid || $jarakMeter <= $maxKelurahanDistance);
-
-        if (! $lokasiDekat && ! $regionAndTextMatch) {
-            return null;
-        }
-
-        // Hitung skor komposit 0 - 100
-        $score = 0.0;
-        if ($kategoriSama) {
-            $score += 25.0;
-        }
+    protected function hitungSkorKomposit(
+        bool $kategoriSama,
+        bool $lokasiDekat,
+        bool $kelurahanSama,
+        bool $coordsValid,
+        ?float $jarakMeter,
+        float $radiusMeter,
+        float $textSim
+    ): float {
+        $score = $kategoriSama ? 25.0 : 0.0;
 
         if ($lokasiDekat) {
             $ratio = $radiusMeter > 0 ? ($jarakMeter / $radiusMeter) : 0.0;
@@ -221,45 +272,41 @@ class DeteksiDuplikatService
             $score += $coordsValid ? 18.0 : 25.0;
         }
 
-        $score += 0.35 * $textSim;
-        $finalScore = round(min(100.0, $score), 2);
+        return round(min(100.0, $score + (0.35 * $textSim)), 2);
+    }
 
-        if ($finalScore < $minCompositeScore) {
-            return null;
-        }
-
-        // Susun alasan indikasi yang mudah dipahami Admin
+    /**
+     * @param  array<string, mixed>  $ctx
+     * @return list<string>
+     */
+    protected function susunAlasanIndikasi(array $ctx): array
+    {
+        $kandidat = $ctx['kandidat'];
         $reasons = [];
-        if ($kategoriSama) {
-            $katName = $kandidat->kategori->nama_kategori ?? 'Sama';
-            $reasons[] = "Kategori sama ({$katName})";
+
+        if ($ctx['kategoriSama']) {
+            $reasons[] = 'Kategori sama ('.($kandidat->kategori->nama_kategori ?? 'Sama').')';
         }
-        if ($lokasiDekat && $jarakMeter !== null) {
-            $reasons[] = 'Lokasi berdekatan (~'.number_format($jarakMeter, 0).' m)';
+        if ($ctx['lokasiDekat'] && $ctx['jarakMeter'] !== null) {
+            $reasons[] = 'Lokasi berdekatan (~'.number_format($ctx['jarakMeter'], 0).' m)';
         }
-        if ($kelurahanSama) {
-            $kelName = $kandidat->kelurahan->nama_kelurahan ?? 'Sama';
-            $reasons[] = "Wilayah sama (Kel. {$kelName})";
+        if ($ctx['kelurahanSama']) {
+            $reasons[] = 'Wilayah sama (Kel. '.($kandidat->kelurahan->nama_kelurahan ?? 'Sama').')';
         }
-        if ($judulSim >= $textThreshold) {
-            $reasons[] = 'Kemiripan judul ('.number_format($judulSim, 0).'%)';
+        if ($ctx['judulSim'] >= $ctx['textThreshold']) {
+            $reasons[] = 'Kemiripan judul ('.number_format($ctx['judulSim'], 0).'%)';
         }
-        if ($descSim !== null && $descSim >= $textThreshold) {
-            $reasons[] = 'Kemiripan deskripsi ('.number_format($descSim, 0).'%)';
+        if ($ctx['descSim'] !== null && $ctx['descSim'] >= $ctx['textThreshold']) {
+            $reasons[] = 'Kemiripan deskripsi ('.number_format($ctx['descSim'], 0).'%)';
         }
-        if (! $coordsValid) {
+        if (! $ctx['coordsValid']) {
             $reasons[] = 'Koordinat tidak tersedia pada salah satu laporan';
         }
-        if (! $hasDesc) {
+        if (! $ctx['hasDesc']) {
             $reasons[] = 'Deskripsi kosong/tidak lengkap';
         }
 
-        return [
-            'kandidat' => $kandidat,
-            'nilai_kemiripan' => $finalScore,
-            'jarak_meter' => $jarakMeter,
-            'alasan_indikasi' => implode('; ', $reasons),
-        ];
+        return $reasons;
     }
 
     /**

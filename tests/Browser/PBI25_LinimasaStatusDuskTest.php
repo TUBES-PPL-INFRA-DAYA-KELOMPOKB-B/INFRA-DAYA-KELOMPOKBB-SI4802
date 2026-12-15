@@ -247,10 +247,14 @@ class PBI25_LinimasaStatusDuskTest extends DuskTestCase
                 ->assertSeeIn('@timeline-step-3-time', $expectedSelesaiTime)
                 ->assertSee('Perbaikan trotoar tuntas dan aman dilalui.')
                 ->assertVisible('@timeline-proof-thumbnail')
+                ->tap(fn (Browser $b) => $b->script("document.querySelector('[dusk=\"btn-lihat-bukti-penyelesaian\"]')?.scrollIntoView({block: 'center'});"))
+                ->pause(300)
                 ->click('@btn-lihat-bukti-penyelesaian')
                 ->waitFor('@modal-bukti-penyelesaian')
                 ->assertVisible('@modal-proof-image')
                 ->assertSeeIn('@modal-bukti-penyelesaian', 'Perbaikan trotoar tuntas dan aman dilalui.')
+                ->tap(fn (Browser $b) => $b->script("document.querySelector('[dusk=\"btn-tutup-modal-bukti\"]')?.scrollIntoView({block: 'center'});"))
+                ->pause(300)
                 ->click('@btn-tutup-modal-bukti');
         });
     }

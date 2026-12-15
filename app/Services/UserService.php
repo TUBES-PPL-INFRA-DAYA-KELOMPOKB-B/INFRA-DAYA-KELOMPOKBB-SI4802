@@ -45,6 +45,10 @@ class UserService
         return User::findOrFail($id);
     }
 
+    /**
+     * [PBI-04] Membuat akun pengguna baru dalam satu transaksi database.
+     * Password otomatis di-hash (Bcrypt) melalui cast 'hashed' pada model User.
+     */
     public function createUser(array $data, ?UploadedFile $avatarFile = null): User
     {
         return DB::transaction(function () use ($data, $avatarFile) {
@@ -65,6 +69,10 @@ class UserService
         });
     }
 
+    /**
+     * [PBI-04] Memperbarui data pengguna; password hanya diubah jika diisi.
+     * Mencatat nilai sebelum dan sesudah perubahan ke log audit dalam transaksi yang sama.
+     */
     public function updateUser(int $id, array $data, ?UploadedFile $avatarFile = null): User
     {
         return DB::transaction(function () use ($id, $data, $avatarFile) {

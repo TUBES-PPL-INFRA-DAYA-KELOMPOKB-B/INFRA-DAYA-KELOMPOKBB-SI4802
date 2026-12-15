@@ -34,6 +34,9 @@ use App\Http\Controllers\Warga\PenilaianController;
 |--------------------------------------------------------------------------
 */
 
+defined('WARGA_LAPORAN_DETAIL_URI') || define('WARGA_LAPORAN_DETAIL_URI', '/laporan/{laporan}');
+defined('PROFILE_URI') || define('PROFILE_URI', '/profile');
+
 // Halaman Publik Warga
 Route::get('/', function () {
     return view('welcome');
@@ -94,9 +97,9 @@ Route::middleware('auth')->group(function () {
         ->name('dashboard.kpi-dinas');
 
     // Profil Pengguna
-    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
-    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+    Route::get(PROFILE_URI, [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch(PROFILE_URI, [ProfileController::class, 'update'])->name('profile.update');
+    Route::delete(PROFILE_URI, [ProfileController::class, 'destroy'])->name('profile.destroy');
 
     // PBI-22: Sistem Notifikasi Internal
     Route::get('/notifikasi', [NotifikasiController::class, 'index'])->name('notifikasi.index');
@@ -110,10 +113,10 @@ Route::middleware('auth')->group(function () {
     // Route Warga Terotentikasi (Riwayat, Edit, Pembatalan, Penilaian, dan Notifikasi)
     Route::middleware('role:warga')->prefix('warga')->name('warga.')->group(function () {
         Route::get('/laporan-saya', [LaporanController::class, 'index'])->name('laporan.saya');
-        Route::get('/laporan/{laporan}', [LaporanController::class, 'show'])->name('laporan.show');
+        Route::get(WARGA_LAPORAN_DETAIL_URI, [LaporanController::class, 'show'])->name('laporan.show');
         Route::get('/laporan/{laporan}/edit', [LaporanController::class, 'edit'])->name('laporan.edit');
-        Route::put('/laporan/{laporan}', [LaporanController::class, 'update'])->name('laporan.update');
-        Route::delete('/laporan/{laporan}', [LaporanController::class, 'destroy'])->name('laporan.destroy');
+        Route::put(WARGA_LAPORAN_DETAIL_URI, [LaporanController::class, 'update'])->name('laporan.update');
+        Route::delete(WARGA_LAPORAN_DETAIL_URI, [LaporanController::class, 'destroy'])->name('laporan.destroy');
         Route::post('/laporan/{laporan}/batal', [LaporanController::class, 'destroy'])->name('laporan.batal');
         Route::post('/laporan/{laporan}/umpan-balik', [UmpanBalikController::class, 'store'])->name('laporan.umpan-balik');
 

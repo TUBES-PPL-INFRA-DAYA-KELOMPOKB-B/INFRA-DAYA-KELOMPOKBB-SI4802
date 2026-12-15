@@ -8,6 +8,8 @@ use App\Models\User;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 
+defined('DEMO_WARGA_EMAIL') || define('DEMO_WARGA_EMAIL', 'warga@bandung.go.id');
+
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote')->hourly();
@@ -16,7 +18,7 @@ Artisan::command('inspire', function () {
  * PBI-07 & PBI-08: Buat laporan baru untuk akun Warga Pelapor di localhost (infradaya_dev)
  */
 Artisan::command('pbi:buat-laporan', function () {
-    $warga = User::where('email', 'warga@bandung.go.id')->first();
+    $warga = User::where('email', DEMO_WARGA_EMAIL)->first();
     if (! $warga) {
         $this->error('User warga@bandung.go.id belum ditemukan. Jalankan php artisan db:seed terlebih dahulu.');
 
@@ -64,7 +66,7 @@ Artisan::command('pbi:buat-laporan', function () {
  * PBI-09: Ubah judul dan deskripsi laporan warga di localhost
  */
 Artisan::command('pbi:ubah-laporan', function () {
-    $warga = User::where('email', 'warga@bandung.go.id')->first();
+    $warga = User::where('email', DEMO_WARGA_EMAIL)->first();
     $laporan = LaporanKerusakan::where('warga_id', $warga?->id)
         ->where('status', 'menunggu_verifikasi')
         ->latest()
@@ -95,7 +97,7 @@ Artisan::command('pbi:ubah-laporan', function () {
  * PBI-09: Batalkan laporan warga di localhost dengan alasan pembatalan
  */
 Artisan::command('pbi:batal-laporan', function () {
-    $warga = User::where('email', 'warga@bandung.go.id')->first();
+    $warga = User::where('email', DEMO_WARGA_EMAIL)->first();
     $laporan = LaporanKerusakan::where('warga_id', $warga?->id)
         ->where('status', 'menunggu_verifikasi')
         ->latest()
@@ -132,7 +134,7 @@ Artisan::command('pbi:batal-laporan', function () {
  * Cek status seluruh laporan akun Warga Pelapor
  */
 Artisan::command('pbi:status-laporan', function () {
-    $warga = User::where('email', 'warga@bandung.go.id')->first();
+    $warga = User::where('email', DEMO_WARGA_EMAIL)->first();
     if (! $warga) {
         $this->error('User warga@bandung.go.id tidak ditemukan.');
 

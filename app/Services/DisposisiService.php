@@ -120,35 +120,9 @@ class DisposisiService
                 throw new \InvalidArgumentException('Instruksi wajib mengandung sekurangnya satu karakter nonspasi.');
             }
 
-            // Validasi laporan & kunci row untuk mencegah disposisi ganda (AC16-12, AC16-13)
-            $laporan = LaporanKerusakan::lockForUpdate()->find($laporanId);
-
-            if (! $laporan) {
-                throw new \InvalidArgumentException('Laporan kerusakan tidak ditemukan.');
-            }
-
-            if ($laporan->status !== 'diproses') {
-                throw new \InvalidArgumentException('Hanya laporan yang telah disetujui (status diproses) yang dapat didisposisikan.');
-            }
-
-            if ($laporan->disposisi()->exists()) {
-                throw new \InvalidArgumentException('Laporan ini sudah memiliki disposisi penugasan aktif.');
-            }
-
-            // Validasi petugas & kunci row untuk integritas konkurensi dengan PBI-17 (AC16-08, Bagian 7.1)
-            $petugas = User::where('id', $petugasId)->lockForUpdate()->first();
-
-            if (! $petugas) {
-                throw new \InvalidArgumentException('Petugas yang dipilih tidak ditemukan.');
-            }
-
-            if (! $petugas->isPetugas()) {
-                throw new \InvalidArgumentException('Pengguna yang dipilih bukan merupakan petugas lapangan.');
-            }
-
-            if (! $petugas->is_active) {
-                throw new \InvalidArgumentException('Petugas yang dipilih sedang tidak aktif.');
-            }
+            // Validasi laporan & petugas dengan lockForUpdate untuk mencegah disposisi ganda (AC16-08, AC16-12, AC16-13)
+            $laporan = $this->validateDisposisiLaporan($laporanId);
+            $petugas = $this->validateDisposisiPetugas($petugasId);
 
             // Tanggal disposisi ditetapkan server (PRD 4.4 DATETIME, AC16-11)
             $tanggalDisposisiServer = Carbon::now();
@@ -180,6 +154,50 @@ class DisposisiService
 
             return $disposisi;
         });
+    }
+
+    /**
+     * Validasi keberadaan, status, dan ketersediaan disposisi laporan dengan row lock.
+     */
+    protected function validateDisposisiLaporan(int $laporanId): LaporanKerusakan
+    {
+        $laporan = LaporanKerusakan::lockForUpdate()->find($laporanId);
+
+        if (! $laporan) {
+            throw new \InvalidArgumentException('Laporan kerusakan tidak ditemukan.');
+        }
+
+        if ($laporan->status !== 'diproses') {
+            throw new \InvalidArgumentException('Hanya laporan yang telah disetujui (status diproses) yang dapat didisposisikan.');
+        }
+
+        if ($laporan->disposisi()->exists()) {
+            throw new \InvalidArgumentException('Laporan ini sudah memiliki disposisi penugasan aktif.');
+        }
+
+        return $laporan;
+    }
+
+    /**
+     * Validasi keberadaan, peran, dan status aktif petugas dengan row lock.
+     */
+    protected function validateDisposisiPetugas(int $petugasId): User
+    {
+        $petugas = User::where('id', $petugasId)->lockForUpdate()->first();
+
+        if (! $petugas) {
+            throw new \InvalidArgumentException('Petugas yang dipilih tidak ditemukan.');
+        }
+
+        if (! $petugas->isPetugas()) {
+            throw new \InvalidArgumentException('Pengguna yang dipilih bukan merupakan petugas lapangan.');
+        }
+
+        if (! $petugas->is_active) {
+            throw new \InvalidArgumentException('Petugas yang dipilih sedang tidak aktif.');
+        }
+
+        return $petugas;
     }
 
     /**

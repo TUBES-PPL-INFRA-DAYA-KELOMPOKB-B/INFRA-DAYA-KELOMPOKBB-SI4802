@@ -151,55 +151,20 @@ class RekapKategoriController extends Controller
         // 1. Validasi kategori rincian (ID master atau penanda khusus tidak-tersedia) (AC39-24, TC39-21)
         $resolvedCategory = $this->rekapKategoriService->resolveCategoryParameter($kategori);
         if (! $resolvedCategory['valid']) {
-            if ($request->expectsJson()) {
-                return response()->json(['message' => 'Kategori tidak ditemukan.'], 404);
-            }
-
-            return response()->view('admin.rekap-kategori.show', [
-                'kategoriMeta' => null,
-                'notFound' => true,
-                'loadFailed' => false,
-                'validationErrors' => [],
-                'activePeriod' => null,
-                'activePeriodLabel' => null,
-                'stats' => null,
-                'laporanList' => null,
-                'updatedAtWib' => null,
-                'isPimpinan' => $isPimpinan,
-                'detailShowRouteName' => $detailShowRouteName,
-                'backToSummaryUrl' => $backToSummaryUrl,
-                'retryUrl' => $request->fullUrl(),
-            ], 404);
+            return $this->renderCategoryNotFound($request, $isPimpinan, $detailShowRouteName, $backToSummaryUrl);
         }
 
         // 2. Validasi periode & parameter halaman (AC39-18, TC39-33)
-        $validationErrors = $periodResult['errors'];
-        $pageInfo = $this->support->validatePageNumber($request);
-        $page = $pageInfo['page'];
-        if ($pageInfo['error'] !== null) {
-            $validationErrors['page'] = $pageInfo['error'];
-        }
-
+        $validationErrors = $this->collectShowValidationErrors($request, $periodResult);
         if ($validationErrors !== []) {
-            if ($request->expectsJson()) {
-                return $this->support->validationErrorJson($validationErrors);
-            }
-
-            return response()->view('admin.rekap-kategori.show', [
-                'kategoriMeta' => $resolvedCategory,
-                'notFound' => false,
-                'loadFailed' => false,
-                'validationErrors' => $validationErrors,
-                'activePeriod' => null,
-                'activePeriodLabel' => null,
-                'stats' => null,
-                'laporanList' => null,
-                'updatedAtWib' => null,
-                'isPimpinan' => $isPimpinan,
-                'detailShowRouteName' => $detailShowRouteName,
-                'backToSummaryUrl' => route($indexRouteName),
-                'retryUrl' => $request->fullUrl(),
-            ], 422);
+            return $this->renderCategoryValidationError(
+                $request,
+                $resolvedCategory,
+                $validationErrors,
+                $isPimpinan,
+                $detailShowRouteName,
+                $indexRouteName
+            );
         }
 
         $activePeriod = [
@@ -212,7 +177,7 @@ class RekapKategoriController extends Controller
                 $resolvedCategory,
                 $activePeriod['tanggal_mulai'],
                 $activePeriod['tanggal_akhir'],
-                $page,
+                $this->support->validatePageNumber($request)['page'],
                 RekapService::PER_PAGE
             );
         } catch (\Throwable $e) {
@@ -221,56 +186,21 @@ class RekapKategoriController extends Controller
                 'error' => $e->getMessage(),
             ]);
 
-            if ($request->expectsJson()) {
-                return response()->json(['message' => 'Gagal memuat rincian laporan kategori. Silakan coba lagi.'], 500);
-            }
-
-            return response()->view('admin.rekap-kategori.show', [
-                'kategoriMeta' => $resolvedCategory,
-                'notFound' => false,
-                'loadFailed' => true,
-                'validationErrors' => [],
-                'activePeriod' => null,
-                'activePeriodLabel' => null,
-                'stats' => null,
-                'laporanList' => null,
-                'updatedAtWib' => null,
-                'isPimpinan' => $isPimpinan,
-                'detailShowRouteName' => $detailShowRouteName,
-                'backToSummaryUrl' => $backToSummaryUrl,
-                'retryUrl' => $request->fullUrl(),
-            ], 500);
+            return $this->renderCategoryLoadFailed(
+                $request,
+                $resolvedCategory,
+                $isPimpinan,
+                $detailShowRouteName,
+                $backToSummaryUrl
+            );
         }
 
         if ($detailData['redirect_to_page'] !== null) {
-            $redirectParams = [
-                'kategori' => $resolvedCategory['route_param'],
-                'tanggal_mulai' => $activePeriod['tanggal_mulai'],
-                'tanggal_akhir' => $activePeriod['tanggal_akhir'],
-            ];
-            if ($detailData['redirect_to_page'] > 1) {
-                $redirectParams['page'] = $detailData['redirect_to_page'];
-            }
-
-            return redirect()->route($showRouteName, $redirectParams);
+            return $this->redirectOutOfRangeShowPage($showRouteName, $resolvedCategory, $activePeriod, $detailData['redirect_to_page']);
         }
 
         if ($request->expectsJson()) {
-            $paginator = $detailData['laporanList'];
-
-            return response()->json([
-                'periode' => $this->support->buildPeriodeMeta($activePeriod, $detailData['updated_at_wib']),
-                'kategori' => [
-                    'kategori_id' => $resolvedCategory['kategori_id'],
-                    'nama_kategori' => $resolvedCategory['nama_kategori'],
-                    'is_missing_group' => $resolvedCategory['is_missing_group'],
-                ],
-                'ringkasan_kategori' => $detailData['stats'],
-                'pagination' => $this->support->buildPaginationMeta($paginator),
-                'data' => $paginator->getCollection()->map(
-                    fn ($item): array => $this->transformer->toCategoryDetailRow($item)
-                )->values(),
-            ]);
+            return $this->renderCategoryShowJson($resolvedCategory, $activePeriod, $detailData);
         }
 
         return view('admin.rekap-kategori.show', [
@@ -290,6 +220,158 @@ class RekapKategoriController extends Controller
             'detailShowRouteName' => $detailShowRouteName,
             'backToSummaryUrl' => $backToSummaryUrl,
             'retryUrl' => $request->fullUrl(),
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $periodResult
+     * @return array<string, string>
+     */
+    protected function collectShowValidationErrors(Request $request, array $periodResult): array
+    {
+        $validationErrors = $periodResult['errors'];
+        $pageInfo = $this->support->validatePageNumber($request);
+        if ($pageInfo['error'] !== null) {
+            $validationErrors['page'] = $pageInfo['error'];
+        }
+
+        return $validationErrors;
+    }
+
+    protected function renderCategoryNotFound(
+        Request $request,
+        bool $isPimpinan,
+        string $detailShowRouteName,
+        string $backToSummaryUrl
+    ): JsonResponse|Response {
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Kategori tidak ditemukan.'], 404);
+        }
+
+        return response()->view('admin.rekap-kategori.show', [
+            'kategoriMeta' => null,
+            'notFound' => true,
+            'loadFailed' => false,
+            'validationErrors' => [],
+            'activePeriod' => null,
+            'activePeriodLabel' => null,
+            'stats' => null,
+            'laporanList' => null,
+            'updatedAtWib' => null,
+            'isPimpinan' => $isPimpinan,
+            'detailShowRouteName' => $detailShowRouteName,
+            'backToSummaryUrl' => $backToSummaryUrl,
+            'retryUrl' => $request->fullUrl(),
+        ], 404);
+    }
+
+    /**
+     * @param  array<string, mixed>  $resolvedCategory
+     * @param  array<string, string>  $validationErrors
+     */
+    protected function renderCategoryValidationError(
+        Request $request,
+        array $resolvedCategory,
+        array $validationErrors,
+        bool $isPimpinan,
+        string $detailShowRouteName,
+        string $indexRouteName
+    ): JsonResponse|Response {
+        if ($request->expectsJson()) {
+            return $this->support->validationErrorJson($validationErrors);
+        }
+
+        return response()->view('admin.rekap-kategori.show', [
+            'kategoriMeta' => $resolvedCategory,
+            'notFound' => false,
+            'loadFailed' => false,
+            'validationErrors' => $validationErrors,
+            'activePeriod' => null,
+            'activePeriodLabel' => null,
+            'stats' => null,
+            'laporanList' => null,
+            'updatedAtWib' => null,
+            'isPimpinan' => $isPimpinan,
+            'detailShowRouteName' => $detailShowRouteName,
+            'backToSummaryUrl' => route($indexRouteName),
+            'retryUrl' => $request->fullUrl(),
+        ], 422);
+    }
+
+    /**
+     * @param  array<string, mixed>  $resolvedCategory
+     */
+    protected function renderCategoryLoadFailed(
+        Request $request,
+        array $resolvedCategory,
+        bool $isPimpinan,
+        string $detailShowRouteName,
+        string $backToSummaryUrl
+    ): JsonResponse|Response {
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Gagal memuat rincian laporan kategori. Silakan coba lagi.'], 500);
+        }
+
+        return response()->view('admin.rekap-kategori.show', [
+            'kategoriMeta' => $resolvedCategory,
+            'notFound' => false,
+            'loadFailed' => true,
+            'validationErrors' => [],
+            'activePeriod' => null,
+            'activePeriodLabel' => null,
+            'stats' => null,
+            'laporanList' => null,
+            'updatedAtWib' => null,
+            'isPimpinan' => $isPimpinan,
+            'detailShowRouteName' => $detailShowRouteName,
+            'backToSummaryUrl' => $backToSummaryUrl,
+            'retryUrl' => $request->fullUrl(),
+        ], 500);
+    }
+
+    /**
+     * @param  array<string, mixed>  $resolvedCategory
+     * @param  array{tanggal_mulai: ?string, tanggal_akhir: ?string}  $activePeriod
+     */
+    protected function redirectOutOfRangeShowPage(
+        string $showRouteName,
+        array $resolvedCategory,
+        array $activePeriod,
+        int $redirectToPage
+    ): RedirectResponse {
+        $redirectParams = [
+            'kategori' => $resolvedCategory['route_param'],
+            'tanggal_mulai' => $activePeriod['tanggal_mulai'],
+            'tanggal_akhir' => $activePeriod['tanggal_akhir'],
+        ];
+        if ($redirectToPage > 1) {
+            $redirectParams['page'] = $redirectToPage;
+        }
+
+        return redirect()->route($showRouteName, $redirectParams);
+    }
+
+    /**
+     * @param  array<string, mixed>  $resolvedCategory
+     * @param  array{tanggal_mulai: ?string, tanggal_akhir: ?string}  $activePeriod
+     * @param  array<string, mixed>  $detailData
+     */
+    protected function renderCategoryShowJson(array $resolvedCategory, array $activePeriod, array $detailData): JsonResponse
+    {
+        $paginator = $detailData['laporanList'];
+
+        return response()->json([
+            'periode' => $this->support->buildPeriodeMeta($activePeriod, $detailData['updated_at_wib']),
+            'kategori' => [
+                'kategori_id' => $resolvedCategory['kategori_id'],
+                'nama_kategori' => $resolvedCategory['nama_kategori'],
+                'is_missing_group' => $resolvedCategory['is_missing_group'],
+            ],
+            'ringkasan_kategori' => $detailData['stats'],
+            'pagination' => $this->support->buildPaginationMeta($paginator),
+            'data' => $paginator->getCollection()->map(
+                fn ($item): array => $this->transformer->toCategoryDetailRow($item)
+            )->values(),
         ]);
     }
 

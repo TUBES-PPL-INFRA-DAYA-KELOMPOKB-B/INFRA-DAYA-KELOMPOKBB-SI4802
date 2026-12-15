@@ -16,6 +16,12 @@ class RekapService
 {
     public const WIB_TIMEZONE = 'Asia/Jakarta';
 
+    private const ISO_DATETIME_FORMAT = 'Y-m-d H:i:s';
+
+    private const DISPLAY_DATE_FORMAT = 'j F Y';
+
+    private const WIB_SUFFIX = ' (WIB)';
+
     public const PER_PAGE = 20;
 
     /** @var list<string> */
@@ -174,8 +180,8 @@ class RekapService
             'end_exclusive_wib' => $endExclusiveWib,
             'start_storage' => $startStorage,
             'end_exclusive_storage' => $endExclusiveStorage,
-            'start_sql' => $startStorage->format('Y-m-d H:i:s'),
-            'end_exclusive_sql' => $endExclusiveStorage->format('Y-m-d H:i:s'),
+            'start_sql' => $startStorage->format(self::ISO_DATETIME_FORMAT),
+            'end_exclusive_sql' => $endExclusiveStorage->format(self::ISO_DATETIME_FORMAT),
         ];
     }
 
@@ -211,13 +217,13 @@ class RekapService
         $end = CarbonImmutable::createFromFormat('Y-m-d', $tanggalAkhir, self::WIB_TIMEZONE)->locale('id');
 
         if ($tanggalMulai === $tanggalAkhir) {
-            return $start->translatedFormat('j F Y').' (WIB)';
+            return $start->translatedFormat(self::DISPLAY_DATE_FORMAT).self::WIB_SUFFIX;
         }
         if ($start->year === $end->year && $start->month === $end->month) {
-            return $start->translatedFormat('j').'–'.$end->translatedFormat('j F Y').' (WIB)';
+            return $start->translatedFormat('j').'–'.$end->translatedFormat(self::DISPLAY_DATE_FORMAT).self::WIB_SUFFIX;
         }
 
-        return $start->translatedFormat('j F Y').' – '.$end->translatedFormat('j F Y').' (WIB)';
+        return $start->translatedFormat(self::DISPLAY_DATE_FORMAT).' – '.$end->translatedFormat(self::DISPLAY_DATE_FORMAT).self::WIB_SUFFIX;
     }
 
     /**
@@ -530,7 +536,7 @@ class RekapService
 
     private function parseWibStartOfDay(string $date): CarbonImmutable
     {
-        return CarbonImmutable::createFromFormat('Y-m-d H:i:s', "{$date} 00:00:00", self::WIB_TIMEZONE);
+        return CarbonImmutable::createFromFormat(self::ISO_DATETIME_FORMAT, "{$date} 00:00:00", self::WIB_TIMEZONE);
     }
 
     private function toStorageSqlBoundary(string $date, bool $endExclusive, string $targetTimezone): string
@@ -538,7 +544,7 @@ class RekapService
         $wib = $this->parseWibStartOfDay($date);
         $adjusted = $endExclusive ? $wib->addDay() : $wib;
 
-        return $adjusted->setTimezone($targetTimezone)->format('Y-m-d H:i:s');
+        return $adjusted->setTimezone($targetTimezone)->format(self::ISO_DATETIME_FORMAT);
     }
 
     private function applyPeriodFilter(Builder $query, mixed $mulai, mixed $akhir, ?string $storageTimezone): void

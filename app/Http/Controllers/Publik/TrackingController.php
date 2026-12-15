@@ -44,6 +44,7 @@ class TrackingController extends Controller
                 ->whereRaw('LOWER(nomor_tiket) = ?', [mb_strtolower($nomorTiket)])
                 ->first();
 
+            // [PBI-27 & PBI-25] Bangun linimasa status yang sama untuk halaman pelacakan publik
             if ($laporan) {
                 $timeline = $this->timelineService->buildTimeline($laporan);
             }

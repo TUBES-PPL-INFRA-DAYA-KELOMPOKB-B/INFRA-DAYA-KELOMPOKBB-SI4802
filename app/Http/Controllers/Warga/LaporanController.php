@@ -23,12 +23,16 @@ class LaporanController extends Controller
         protected LaporanService $laporanService,
     ) {}
 
+    /**
+     * [PBI-26] Menampilkan daftar riwayat laporan milik warga yang sedang login.
+     */
     public function index(Request $request): View
     {
         $rawStatus = trim((string) $request->query('status', ''));
         $validStatuses = ['menunggu_verifikasi', 'diproses', 'selesai', 'ditolak'];
         $status = in_array($rawStatus, $validStatuses, true) ? $rawStatus : null;
 
+        // Ambil ID langsung dari sesi login agar warga tidak bisa mengakses riwayat akun lain
         $wargaId = (int) auth()->id();
         $laporanList = $this->laporanService->getPaginatedLaporanWarga($wargaId, $status);
         $hasAnyLaporan = $this->laporanService->hasLaporanWarga($wargaId);
@@ -90,8 +94,12 @@ class LaporanController extends Controller
         }
     }
 
+    /**
+     * [PBI-25] Menampilkan detail laporan beserta linimasa statusnya.
+     */
     public function show(LaporanKerusakan $laporan, TimelineService $timelineService): View
     {
+        // Tolak dengan HTTP 403 jika warga mencoba membuka laporan milik warga lain (LaporanPolicy::view)
         Gate::authorize('view', $laporan);
 
         $laporan->load([
