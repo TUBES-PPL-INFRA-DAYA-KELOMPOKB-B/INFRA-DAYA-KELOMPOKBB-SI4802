@@ -10,11 +10,9 @@ use App\Models\Notifikasi;
 use App\Models\User;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
-use Tests\PreservedDatabaseMigrations;
 
 class TC22_01_AdminUbahStatusDiprosesPicuNotifikasiWargaTest extends DuskTestCase
 {
-    use PreservedDatabaseMigrations;
 
     // TC22-01 / AC22-02: Admin ubah status laporan ke "Diproses" memicu notifikasi untuk Warga pelapor
     public function test_tc22_01_admin_ubah_status_laporan_ke_diproses_memicu_notifikasi_warga(): void
@@ -42,10 +40,8 @@ class TC22_01_AdminUbahStatusDiprosesPicuNotifikasiWargaTest extends DuskTestCas
 
         $this->browse(function (Browser $adminBrowser, Browser $wargaBrowser) use ($admin, $warga, $laporan) {
             $adminBrowser->visualLogin($admin)
-                ->step('TC22-01: Admin membuka detail laporan untuk verifikasi')
                 ->visit(route('admin.verifikasi.show', $laporan->id))
                 ->waitFor('@select-prioritas', 5)
-                ->step('Admin memilih prioritas tinggi dan menyetujui laporan ke status Diproses')
                 ->select('@select-prioritas', 'tinggi')
                 ->click('@btn-setujui')
                 ->waitForDialog(5)
@@ -64,11 +60,9 @@ class TC22_01_AdminUbahStatusDiprosesPicuNotifikasiWargaTest extends DuskTestCas
             ]);
 
             $wargaBrowser->visualLogin($warga)
-                ->step('Warga memeriksa lonceng notifikasi setelah status diperbarui Admin')
                 ->visit(route('warga.laporan.saya'))
                 ->waitFor('@notifikasi-badge', 5)
-                ->assertSeeIn('@notifikasi-badge', '1')
-                ->success('TC22-01 SELESAI: Notifikasi status Diproses tampil pada lonceng Warga.');
+                ->assertSeeIn('@notifikasi-badge', '1');
         });
     }
 }

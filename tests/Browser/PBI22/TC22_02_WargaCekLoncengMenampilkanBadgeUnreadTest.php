@@ -9,11 +9,9 @@ use App\Models\LaporanKerusakan;
 use App\Models\User;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
-use Tests\PreservedDatabaseMigrations;
 
 class TC22_02_WargaCekLoncengMenampilkanBadgeUnreadTest extends DuskTestCase
 {
-    use PreservedDatabaseMigrations;
 
     // TC22-02 / AC22-04: Warga cek lonceng di dashboard menampilkan badge merah +1 unread
     public function test_tc22_02_warga_cek_lonceng_menampilkan_badge_unread(): void
@@ -41,11 +39,9 @@ class TC22_02_WargaCekLoncengMenampilkanBadgeUnreadTest extends DuskTestCase
 
         $this->browse(function (Browser $browser) use ($warga) {
             $browser->visualLogin($warga)
-                ->step('TC22-02: Membuka halaman laporan warga untuk memeriksa badge merah pada lonceng')
                 ->visit(route('warga.laporan.saya'))
                 ->waitFor('@notifikasi-badge', 5)
-                ->assertSeeIn('@notifikasi-badge', '1')
-                ->success('TC22-02 SELESAI: Badge merah +1 unread tampil pada ikon lonceng.');
+                ->assertSeeIn('@notifikasi-badge', '1');
         });
     }
 }

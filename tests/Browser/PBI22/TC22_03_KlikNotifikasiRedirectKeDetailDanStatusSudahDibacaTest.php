@@ -10,11 +10,9 @@ use App\Models\Notifikasi;
 use App\Models\User;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
-use Tests\PreservedDatabaseMigrations;
 
 class TC22_03_KlikNotifikasiRedirectKeDetailDanStatusSudahDibacaTest extends DuskTestCase
 {
-    use PreservedDatabaseMigrations;
 
     // TC22-03 / AC22-05, AC22-06: Buka dropdown, klik notifikasi -> redirect ke detail laporan, status jadi Sudah Dibaca, badge berkurang
     public function test_tc22_03_klik_notifikasi_redirect_ke_detail_laporan_dan_status_jadi_sudah_dibaca(): void
@@ -47,17 +45,14 @@ class TC22_03_KlikNotifikasiRedirectKeDetailDanStatusSudahDibacaTest extends Dus
 
         $this->browse(function (Browser $browser) use ($warga, $laporan, $notif) {
             $browser->visualLogin($warga)
-                ->step('TC22-03: Membuka dropdown lonceng notifikasi')
                 ->visit(route('warga.laporan.saya'))
                 ->waitFor('@notifikasi-bell-btn', 5)
                 ->click('@notifikasi-bell-btn')
                 ->waitFor("@notifikasi-item-{$notif->id}", 5)
-                ->step('Mengklik item notifikasi untuk membuka detail laporan')
                 ->click("@notifikasi-item-{$notif->id}")
                 ->waitForText($laporan->nomor_tiket, 10)
                 ->assertPathIs("/warga/laporan/{$laporan->id}")
-                ->assertMissing('@notifikasi-badge')
-                ->success('TC22-03 SELESAI: Redirect ke detail laporan dan badge berkurang.');
+                ->assertMissing('@notifikasi-badge');
         });
 
         $this->assertDatabaseHas('notifikasi', [

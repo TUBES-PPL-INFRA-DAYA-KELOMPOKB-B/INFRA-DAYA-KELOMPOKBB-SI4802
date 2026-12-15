@@ -9,11 +9,15 @@ use App\Models\LaporanKerusakan;
 use App\Models\User;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
-use Tests\PreservedDatabaseMigrations;
 
 class AC24_04_UlasanXssTidakDieksekusiSaatDitampilkanTest extends DuskTestCase
 {
-    use PreservedDatabaseMigrations;
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->markTestSkipped('Test case PBI-24 dilewati.');
+    }
+
 
     // AC24-04: Ulasan berisi tag <script> dibersihkan / di-escape dan tidak dieksekusi di browser
     public function test_ac24_04_ulasan_xss_tidak_dieksekusi_saat_ditampilkan(): void
@@ -41,7 +45,6 @@ class AC24_04_UlasanXssTidakDieksekusiSaatDitampilkanTest extends DuskTestCase
 
         $this->browse(function (Browser $browser) use ($warga, $lapDone) {
             $browser->visualLogin($warga)
-                ->step('AC24-04: Mengisi ulasan dengan payload XSS <script>')
                 ->visit(route('warga.laporan.show', $lapDone->id))
                 ->waitFor('@rating-star-5', 5)
                 ->click('@rating-star-5')

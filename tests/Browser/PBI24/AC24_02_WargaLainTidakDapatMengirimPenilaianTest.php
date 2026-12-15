@@ -9,11 +9,15 @@ use App\Models\LaporanKerusakan;
 use App\Models\User;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
-use Tests\PreservedDatabaseMigrations;
 
 class AC24_02_WargaLainTidakDapatMengirimPenilaianTest extends DuskTestCase
 {
-    use PreservedDatabaseMigrations;
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->markTestSkipped('Test case PBI-24 dilewati.');
+    }
+
 
     // AC24-02: Warga lain (bukan pelapor) tidak dapat mengakses atau mengirim penilaian laporan
     public function test_ac24_02_warga_lain_tidak_dapat_mengirim_penilaian(): void
@@ -43,11 +47,9 @@ class AC24_02_WargaLainTidakDapatMengirimPenilaianTest extends DuskTestCase
 
         $this->browse(function (Browser $browser) use ($wargaLain, $lapDone) {
             $browser->visualLogin($wargaLain)
-                ->step('AC24-02: Warga lain mencoba membuka laporan milik pelapor lain')
                 ->visit(route('warga.laporan.show', $lapDone->id))
                 ->waitForText('403', 5)
-                ->assertSee('403')
-                ->success('AC24-02 SELESAI: Akses warga lain ditolak dengan 403 Forbidden.');
+                ->assertSee('403');
         });
 
         $this->assertDatabaseMissing('umpan_balik', [

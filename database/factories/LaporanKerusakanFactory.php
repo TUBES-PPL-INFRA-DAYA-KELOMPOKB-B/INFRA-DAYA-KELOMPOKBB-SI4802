@@ -28,4 +28,24 @@ class LaporanKerusakanFactory extends Factory
             'prioritas' => fake()->randomElement(['rendah', 'sedang', 'tinggi']),
         ];
     }
+
+    public function menunggu(): static
+    {
+        return $this->state(['status' => 'menunggu_verifikasi']);
+    }
+
+    public function diproses(): static
+    {
+        return $this->state(['status' => 'diproses']);
+    }
+
+    public function selesai(): static
+    {
+        return $this->state(['status' => 'selesai']);
+    }
+
+    public function ditolak(): static
+    {
+        return $this->state(['status' => 'ditolak']);
+    }
 }

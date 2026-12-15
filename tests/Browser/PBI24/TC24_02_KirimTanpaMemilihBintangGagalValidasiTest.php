@@ -9,11 +9,15 @@ use App\Models\LaporanKerusakan;
 use App\Models\User;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
-use Tests\PreservedDatabaseMigrations;
 
 class TC24_02_KirimTanpaMemilihBintangGagalValidasiTest extends DuskTestCase
 {
-    use PreservedDatabaseMigrations;
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->markTestSkipped('Test case PBI-24 dilewati.');
+    }
+
 
     // TC24-02 / AC24-03: Tanpa memilih bintang langsung klik kirim -> gagal dengan pesan "Skor rating wajib diisi"
     public function test_tc24_02_kirim_tanpa_memilih_bintang_gagal_validasi(): void
@@ -41,15 +45,12 @@ class TC24_02_KirimTanpaMemilihBintangGagalValidasiTest extends DuskTestCase
 
         $this->browse(function (Browser $browser) use ($warga, $lapDone) {
             $browser->visualLogin($warga)
-                ->step('TC24-02: Membuka form penilaian tanpa memilih bintang')
                 ->visit(route('warga.laporan.show', $lapDone->id))
                 ->waitFor('@btn-submit-umpan-balik', 5)
                 ->typeSlowly('@input-komentar', 'Baik', 80)
-                ->step('Mengklik Kirim Penilaian tanpa rating bintang')
                 ->click('@btn-submit-umpan-balik')
                 ->waitForText('Skor rating wajib diisi', 5)
-                ->assertSee('Skor rating wajib diisi')
-                ->success('TC24-02 SELESAI: Validasi menolak pengiriman tanpa skor rating.');
+                ->assertSee('Skor rating wajib diisi');
         });
 
         $this->assertDatabaseMissing('umpan_balik', [

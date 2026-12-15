@@ -42,7 +42,6 @@ class TC_ANON_02_GuestMengirimLaporanDenganKontakOpsionalTest extends DuskTestCa
 
         $this->browse(function (Browser $browser) use ($kecamatan, $kelurahan, $kategori, $admin, $fixtureFoto, $judul) {
             $browser->logout()
-                ->step('TC-ANON-02: Guest mengirim laporan anonim tanpa login')
                 ->visit(route('warga.laporan.create'))
                 ->waitFor('#leafletMap', 5)
                 ->typeSlowly('judul', $judul, 80)
@@ -59,12 +58,10 @@ class TC_ANON_02_GuestMengirimLaporanDenganKontakOpsionalTest extends DuskTestCa
             $laporan = LaporanKerusakan::where('judul', $judul)->latest('id')->firstOrFail();
 
             $browser->visualLogin($admin)
-                ->step('Admin membuka detail tiket untuk melihat pelapor Warga Anonim')
                 ->visit(route('admin.verifikasi.show', $laporan->id))
                 ->waitForText($laporan->nomor_tiket, 5)
                 ->assertSee('Warga Anonim')
-                ->assertSee($judul)
-                ->success('TC-ANON-02 SELESAI: Laporan anonim tampil sebagai Warga Anonim di panel Admin.');
+                ->assertSee($judul);
         });
     }
 }

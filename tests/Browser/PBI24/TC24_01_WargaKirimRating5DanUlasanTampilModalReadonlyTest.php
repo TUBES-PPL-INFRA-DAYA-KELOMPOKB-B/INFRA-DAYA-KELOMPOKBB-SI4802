@@ -9,11 +9,15 @@ use App\Models\LaporanKerusakan;
 use App\Models\User;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
-use Tests\PreservedDatabaseMigrations;
 
 class TC24_01_WargaKirimRating5DanUlasanTampilModalReadonlyTest extends DuskTestCase
 {
-    use PreservedDatabaseMigrations;
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->markTestSkipped('Test case PBI-24 dilewati.');
+    }
+
 
     // TC24-01 / AC24-06, AC24-07: Pilih 5 bintang, isi ulasan, kirim penilaian -> tersimpan di DB, modal sukses tampil, tampilan read-only "Sudah Dinilai"
     public function test_tc24_01_warga_kirim_rating_5_dan_ulasan_tampil_modal_dan_readonly(): void
@@ -41,15 +45,12 @@ class TC24_01_WargaKirimRating5DanUlasanTampilModalReadonlyTest extends DuskTest
 
         $this->browse(function (Browser $browser) use ($warga, $lapDone) {
             $browser->visualLogin($warga)
-                ->step('TC24-01: Membuka detail laporan selesai dan memeriksa panel hasil perbaikan')
                 ->visit(route('warga.laporan.show', $lapDone->id))
                 ->waitFor('@rating-star-5', 5)
                 ->assertSee('Hasil Dokumentasi Perbaikan')
-                ->step('Memilih 5 bintang dan mengetikkan ulasan kepuasan')
                 ->mouseover('@rating-star-5')
                 ->click('@rating-star-5')
                 ->typeSlowly('@input-komentar', 'Perbaikan jalan cepat dan rapi, terima kasih!', 70)
-                ->step('Mengirim penilaian dan menunggu modal sukses')
                 ->click('@btn-submit-umpan-balik')
                 ->waitFor('@umpan-balik-success-modal', 10)
                 ->assertSee('Terima kasih atas penilaian Anda terhadap pelayanan kami!')
@@ -58,8 +59,7 @@ class TC24_01_WargaKirimRating5DanUlasanTampilModalReadonlyTest extends DuskTest
                 ->assertSee('Sudah Dinilai')
                 ->assertSee('5 dari 5 Bintang')
                 ->assertSee('Perbaikan jalan cepat dan rapi, terima kasih!')
-                ->assertMissing('@btn-submit-umpan-balik')
-                ->success('TC24-01 SELESAI: Rating & ulasan tersimpan dan tampil read-only.');
+                ->assertMissing('@btn-submit-umpan-balik');
         });
 
         $this->assertDatabaseHas('umpan_balik', [

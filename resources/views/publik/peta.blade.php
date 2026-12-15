@@ -40,22 +40,22 @@
 
         <!-- 4 Quick Metric Summary Cards -->
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div class="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
+            <div dusk="stat-total" class="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
                 <span class="text-xs font-bold tracking-wider text-slate-500">Total Masalah Dipetakan</span>
                 <p class="mt-2 text-2xl font-black text-[#1F3A5F]">{{ $stats['total'] }}</p>
                 <p class="text-[11px] text-slate-400 mt-0.5">Seluruh laporan warga</p>
             </div>
-            <div class="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
+            <div dusk="stat-menunggu" class="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
                 <span class="text-xs font-bold tracking-wider text-slate-500">Menunggu Verifikasi</span>
                 <p class="mt-2 text-2xl font-black text-slate-700">{{ $stats['menunggu'] }}</p>
                 <p class="text-[11px] text-slate-400 mt-0.5">Dalam antrean telaah admin</p>
             </div>
-            <div class="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
+            <div dusk="stat-diproses" class="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
                 <span class="text-xs font-bold tracking-wider text-amber-600">Sedang Ditangani</span>
                 <p class="mt-2 text-2xl font-black text-amber-600">{{ $stats['diproses'] }}</p>
                 <p class="text-[11px] text-amber-700/70 mt-0.5">Penugasan / pengerjaan fisik</p>
             </div>
-            <div class="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
+            <div dusk="stat-selesai" class="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
                 <span class="text-xs font-bold tracking-wider text-emerald-600">Tuntas Diperbaiki</span>
                 <p class="mt-2 text-2xl font-black text-emerald-600">{{ $stats['selesai'] }}</p>
                 <p class="text-[11px] text-emerald-700/70 mt-0.5">Hasil perbaikan tuntas</p>
@@ -136,6 +136,7 @@
                     <button
                         type="button"
                         id="btn_reset_filter"
+                        dusk="btn-reset-filter"
                         class="w-full px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition flex items-center justify-center gap-1.5"
                     >
                         <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
@@ -150,7 +151,7 @@
             <!-- Top Map Header Overlay -->
             <div class="p-4 border-b border-slate-100 bg-white/95 backdrop-blur-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 z-10 relative">
                 <div class="flex items-center gap-2">
-                    <span id="marker_count" class="text-xs font-bold text-slate-700">
+                    <span id="marker_count" dusk="marker-count" class="text-xs font-bold text-slate-700">
                         Memuat data titik sebaran...
                     </span>
                     <span id="loading_indicator" class="inline-block h-3 w-3 border-2 border-[#0E7C86] border-t-transparent rounded-full animate-spin"></span>
@@ -171,6 +172,11 @@
                         <span class="text-slate-600">Menunggu</span>
                     </span>
                 </div>
+            </div>
+
+            <!-- Empty State -->
+            <div id="empty_state" dusk="empty-state" class="hidden p-4 bg-amber-50 border-b border-amber-200 text-xs font-semibold text-amber-800 text-center">
+                Tidak ada laporan yang sesuai dengan filter
             </div>
 
             <!-- The Map -->
@@ -208,8 +214,8 @@
                 else if (status === 'ditolak') colorClass = '#ef4444'; // rose
 
                 return L.divIcon({
-                    className: 'custom-leaflet-marker',
-                    html: `<div style="
+                    className: `custom-leaflet-marker marker-status-${status}`,
+                    html: `<div data-status="${status}" style="
                         background-color: ${colorClass};
                         width: 18px;
                         height: 18px;
@@ -229,6 +235,7 @@
             const searchInput = document.getElementById('filter_search');
             const resetBtn = document.getElementById('btn_reset_filter');
             const markerCount = document.getElementById('marker_count');
+            const emptyState = document.getElementById('empty_state');
             const loadingIndicator = document.getElementById('loading_indicator');
 
             let debounceTimer = null;
@@ -251,6 +258,9 @@
                         const data = json.data || [];
                         if (markerCount) {
                             markerCount.textContent = `Menampilkan ${data.length} titik infrastruktur`;
+                        }
+                        if (emptyState) {
+                            emptyState.classList.toggle('hidden', data.length > 0);
                         }
 
                         if (data.length > 0) {
@@ -280,6 +290,7 @@
                                             <span class="text-[10px] font-bold px-1.5 py-0.2 rounded border ${statusColor}">${statusLabel}</span>
                                         </div>
                                         <strong class="text-slate-900 block mb-1 text-sm leading-tight">${item.judul}</strong>
+                                        <span class="text-[#0E7C86] font-semibold block text-[11px] mb-0.5">${item.kategori}</span>
                                         <span class="text-slate-500 block text-[11px] mb-1">Kel. ${item.kelurahan}, Kec. ${item.kecamatan}</span>
                                         ${photoHtml}
                                         <div class="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between">

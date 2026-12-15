@@ -37,7 +37,6 @@ class TC_ANON_04_MenolakFileInvalidLebihDari5MbAtauNonGambarTest extends DuskTes
         try {
             $this->browse(function (Browser $browser) use ($kecamatan, $kelurahan, $kategori, $tempPdf) {
                 $browser->logout()
-                    ->step('TC-ANON-04: Mengisi form lengkap lalu mengunggah file non-gambar (.pdf)')
                     ->visit(route('warga.laporan.create'))
                     ->waitFor('#leafletMap', 5)
                     ->typeSlowly('judul', 'Uji File Invalid Dusk', 80)
@@ -46,12 +45,10 @@ class TC_ANON_04_MenolakFileInvalidLebihDari5MbAtauNonGambarTest extends DuskTes
                     ->select('#kecamatan_select', (string) $kecamatan->id)
                     ->waitFor("#kelurahan_id option[value='{$kelurahan->id}']", 5)
                     ->select('#kelurahan_id', (string) $kelurahan->id)
-                    ->step('Mengunggah file .pdf dan menekan Kirim Laporan')
                     ->attach('foto_bukti_sebelum', $tempPdf)
                     ->click('@submit-btn')
                     ->waitForText('gambar', 5)
-                    ->assertPathIs('/warga/lapor')
-                    ->success('TC-ANON-04 SELESAI: Unggahan file non-gambar ditolak validasi.');
+                    ->assertPathIs('/warga/lapor');
             });
         } finally {
             @unlink($tempPdf);

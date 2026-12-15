@@ -10,11 +10,9 @@ use App\Models\Notifikasi;
 use App\Models\User;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
-use Tests\PreservedDatabaseMigrations;
 
 class AC22_01_WargaKirimLaporanBaruPicuNotifikasiAdminTest extends DuskTestCase
 {
-    use PreservedDatabaseMigrations;
 
     // AC22-01: Warga kirim laporan baru memicu notifikasi untuk Admin
     public function test_ac22_01_warga_kirim_laporan_baru_memicu_notifikasi_admin(): void
@@ -30,7 +28,6 @@ class AC22_01_WargaKirimLaporanBaruPicuNotifikasiAdminTest extends DuskTestCase
 
         $this->browse(function (Browser $wargaBrowser, Browser $adminBrowser) use ($warga, $admin, $kecamatan, $kelurahan, $kategori, $fixtureFoto, $judul) {
             $wargaBrowser->visualLogin($warga)
-                ->step('AC22-01: Warga mengisi form laporan baru di browser')
                 ->visit(route('warga.laporan.create'))
                 ->waitFor('#leafletMap', 5)
                 ->typeSlowly('judul', $judul, 80)
@@ -40,7 +37,6 @@ class AC22_01_WargaKirimLaporanBaruPicuNotifikasiAdminTest extends DuskTestCase
                 ->waitFor("#kelurahan_id option[value='{$kelurahan->id}']", 5)
                 ->select('#kelurahan_id', (string) $kelurahan->id)
                 ->attach('foto_bukti_sebelum', $fixtureFoto)
-                ->step('Warga mengirim laporan baru')
                 ->click('@submit-btn')
                 ->waitForText('berhasil dikirim', 10);
 
@@ -53,13 +49,11 @@ class AC22_01_WargaKirimLaporanBaruPicuNotifikasiAdminTest extends DuskTestCase
             ]);
 
             $adminBrowser->visualLogin($admin)
-                ->step('Admin memeriksa badge dan panel notifikasi laporan baru')
                 ->visit(route('dashboard'))
                 ->waitFor('@notifikasi-badge', 5)
                 ->click('@notifikasi-bell-btn')
                 ->waitFor('@notifikasi-panel', 5)
-                ->assertSee($laporan->nomor_tiket)
-                ->success('AC22-01 SELESAI: Admin menerima notifikasi aduan baru.');
+                ->assertSee($laporan->nomor_tiket);
         });
     }
 }

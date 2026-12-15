@@ -10,11 +10,9 @@ use App\Models\Notifikasi;
 use App\Models\User;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
-use Tests\PreservedDatabaseMigrations;
 
 class AC22_03_AdminBuatDisposisiPicuNotifikasiPetugasTest extends DuskTestCase
 {
-    use PreservedDatabaseMigrations;
 
     // AC22-03: Admin menerbitkan disposisi memicu notifikasi untuk Petugas
     public function test_ac22_03_admin_buat_disposisi_memicu_notifikasi_petugas(): void
@@ -43,13 +41,11 @@ class AC22_03_AdminBuatDisposisiPicuNotifikasiPetugasTest extends DuskTestCase
 
         $this->browse(function (Browser $adminBrowser, Browser $petugasBrowser) use ($admin, $petugas, $laporan) {
             $adminBrowser->visualLogin($admin)
-                ->step('AC22-03: Admin membuka form buat disposisi')
                 ->visit(route('admin.disposisi.create'))
                 ->waitFor('@select-laporan-id', 5)
                 ->select('@select-laporan-id', (string) $laporan->id)
                 ->select('@select-petugas-id', (string) $petugas->id)
                 ->typeSlowly('@input-catatan-instruksi', 'Segera lakukan perbaikan di titik lokasi.', 60)
-                ->step('Admin menerbitkan Surat Tugas (SPT)')
                 ->click('@btn-submit-disposisi')
                 ->waitForText($laporan->nomor_tiket, 10);
 
@@ -60,13 +56,11 @@ class AC22_03_AdminBuatDisposisiPicuNotifikasiPetugasTest extends DuskTestCase
             ]);
 
             $petugasBrowser->visualLogin($petugas)
-                ->step('Petugas memeriksa badge dan dropdown notifikasi penugasan baru')
                 ->visit(route('dashboard'))
                 ->waitFor('@notifikasi-badge', 5)
                 ->click('@notifikasi-bell-btn')
                 ->waitFor('@notifikasi-panel', 5)
-                ->assertSee($laporan->nomor_tiket)
-                ->success('AC22-03 SELESAI: Petugas menerima notifikasi disposisi baru.');
+                ->assertSee($laporan->nomor_tiket);
         });
     }
 }

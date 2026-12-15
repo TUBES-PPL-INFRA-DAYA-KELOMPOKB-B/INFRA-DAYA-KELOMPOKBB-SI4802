@@ -6,11 +6,9 @@ use App\Models\Notifikasi;
 use App\Models\User;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
-use Tests\PreservedDatabaseMigrations;
 
 class TC22_04_UserAksesNotifikasiMilikUserLainDitolak403Test extends DuskTestCase
 {
-    use PreservedDatabaseMigrations;
 
     // TC22-04 / AC22-08: Akses notifikasi milik user lain ditolak 403 Forbidden
     public function test_tc22_04_user_akses_notifikasi_milik_user_lain_ditolak_403(): void
@@ -29,11 +27,9 @@ class TC22_04_UserAksesNotifikasiMilikUserLainDitolak403Test extends DuskTestCas
 
         $this->browse(function (Browser $browser) use ($wargaA, $notifMilikB) {
             $browser->visualLogin($wargaA)
-                ->step('TC22-04: User A mencoba mengakses URL notifikasi milik User B')
                 ->visit(route('notifikasi.baca', $notifMilikB->id))
                 ->waitForText('403', 5)
-                ->assertSee('403')
-                ->success('TC22-04 SELESAI: Akses ditolak dengan 403 Forbidden.');
+                ->assertSee('403');
         });
 
         $this->assertDatabaseHas('notifikasi', [

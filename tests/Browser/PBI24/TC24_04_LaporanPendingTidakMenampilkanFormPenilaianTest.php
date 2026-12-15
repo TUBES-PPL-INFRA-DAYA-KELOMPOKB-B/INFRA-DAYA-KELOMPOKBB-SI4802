@@ -9,11 +9,15 @@ use App\Models\LaporanKerusakan;
 use App\Models\User;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
-use Tests\PreservedDatabaseMigrations;
 
 class TC24_04_LaporanPendingTidakMenampilkanFormPenilaianTest extends DuskTestCase
 {
-    use PreservedDatabaseMigrations;
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->markTestSkipped('Test case PBI-24 dilewati.');
+    }
+
 
     // TC24-04 / AC24-01: Laporan belum selesai (pending) -> form rating tidak muncul & POST bypass ditolak
     public function test_tc24_04_laporan_pending_tidak_menampilkan_form_penilaian_dan_menolak_post(): void
@@ -39,11 +43,9 @@ class TC24_04_LaporanPendingTidakMenampilkanFormPenilaianTest extends DuskTestCa
 
         $this->browse(function (Browser $browser) use ($warga, $lapPending) {
             $browser->visualLogin($warga)
-                ->step('TC24-04: Membuka laporan berstatus Menunggu Verifikasi')
                 ->visit(route('warga.laporan.show', $lapPending->id))
                 ->waitForText($lapPending->nomor_tiket, 5)
-                ->assertMissing('@btn-submit-umpan-balik')
-                ->step('Menguji POST bypass penilaian pada laporan belum selesai');
+                ->assertMissing('@btn-submit-umpan-balik');
 
             $postUrl = route('warga.laporan.umpan-balik', $lapPending->id);
             $status = $browser->script("

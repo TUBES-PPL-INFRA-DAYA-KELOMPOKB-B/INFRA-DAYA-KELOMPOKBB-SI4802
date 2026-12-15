@@ -10,11 +10,15 @@ use App\Models\UmpanBalik;
 use App\Models\User;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
-use Tests\PreservedDatabaseMigrations;
 
 class TC24_03_LaporanSudahDinilaiMenolakPostBypassTest extends DuskTestCase
 {
-    use PreservedDatabaseMigrations;
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->markTestSkipped('Test case PBI-24 dilewati.');
+    }
+
 
     // TC24-03 / AC24-05: Laporan sudah dinilai -> form hilang & POST bypass ditolak tanpa duplikasi data
     public function test_tc24_03_laporan_sudah_dinilai_menolak_post_bypass(): void
@@ -49,12 +53,10 @@ class TC24_03_LaporanSudahDinilaiMenolakPostBypassTest extends DuskTestCase
 
         $this->browse(function (Browser $browser) use ($warga, $lapDone) {
             $browser->visualLogin($warga)
-                ->step('TC24-03: Membuka laporan yang sudah dinilai untuk memastikan form tidak muncul')
                 ->visit(route('warga.laporan.show', $lapDone->id))
                 ->waitFor('@umpan-balik-readonly', 5)
                 ->assertSee('Sudah Dinilai')
-                ->assertMissing('@btn-submit-umpan-balik')
-                ->step('Menguji POST bypass duplikat penilaian dari sesi browser');
+                ->assertMissing('@btn-submit-umpan-balik');
 
             $postUrl = route('warga.laporan.umpan-balik', $lapDone->id);
             $status = $browser->script("

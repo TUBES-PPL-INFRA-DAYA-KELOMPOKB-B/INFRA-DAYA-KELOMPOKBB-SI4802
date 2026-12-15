@@ -27,6 +27,7 @@ use App\Http\Controllers\Warga\LaporanController;
 use App\Http\Controllers\KomentarLaporanController;
 use App\Http\Controllers\Warga\NotifikasiController as WargaNotifikasiController;
 use App\Http\Controllers\Warga\PenilaianController;
+use App\Http\Controllers\Warga\UmpanBalikController;
 
 /*
 |--------------------------------------------------------------------------

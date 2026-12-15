@@ -15,15 +15,13 @@ class TC_ANON_03_ValidasiGagalSaatKolomWajibKosongTest extends DuskTestCase
     {
         $this->browse(function (Browser $browser) {
             $browser->logout()
-                ->step('TC-ANON-03: Guest membuka form dan langsung klik Kirim tanpa mengisi kolom wajib')
                 ->visit(route('warga.laporan.create'))
                 ->waitFor('#leafletMap', 5)
                 ->script("document.querySelector('form').noValidate = true;");
 
             $browser->click('@submit-btn')
                 ->waitForText('wajib', 5)
-                ->assertPathIs('/warga/lapor')
-                ->success('TC-ANON-03 SELESAI: Pesan error validasi kolom wajib ditampilkan.');
+                ->assertPathIs('/warga/lapor');
         });
     }
 }
