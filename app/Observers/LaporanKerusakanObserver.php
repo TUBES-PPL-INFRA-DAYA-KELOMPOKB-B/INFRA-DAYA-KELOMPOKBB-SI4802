@@ -6,12 +6,19 @@ use App\Models\LaporanKerusakan;
 use App\Models\Notifikasi;
 use App\Models\User;
 use App\Services\NotifikasiService;
+use App\Services\SkorPrioritasService;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
+use Throwable;
 
 class LaporanKerusakanObserver
 {
+    public function __construct(
+        protected SkorPrioritasService $skorPrioritasService
+    ) {}
+
     /**
-     * FR22-01 / PBI-28: Buat notifikasi untuk setiap Admin DSDABM saat laporan baru dibuat.
+     * FR22-01 / PBI-28 & PBI-42: Buat notifikasi Admin DSDABM dan hitung skor prioritas awal saat laporan baru dibuat.
      */
     public function created(LaporanKerusakan $laporan): void
     {
@@ -42,6 +49,15 @@ class LaporanKerusakanObserver
                     'read_at' => null,
                 ]);
             }
+        }
+
+        try {
+            $this->skorPrioritasService->hitungDanSimpan($laporan);
+        } catch (Throwable $e) {
+            Log::warning('Gagal menghitung skor awal pada observer laporan baru', [
+                'laporan_id' => $laporan->id,
+                'error' => $e->getMessage(),
+            ]);
         }
     }
 

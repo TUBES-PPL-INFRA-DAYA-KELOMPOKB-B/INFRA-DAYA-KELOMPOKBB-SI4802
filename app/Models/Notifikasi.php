@@ -86,10 +86,17 @@ class Notifikasi extends Model
         return $this->read_at === null;
     }
 
-    public function markAsRead(): void
+    public function isRead(): bool
+    {
+        return ! $this->isBelumDibaca();
+    }
+
+    public function markAsRead(): bool
     {
         if ($this->read_at === null && Schema::hasColumn($this->getTable(), 'read_at')) {
-            $this->update(['read_at' => now()]);
+            return $this->update(['read_at' => now()]);
         }
+
+        return true;
     }
 }

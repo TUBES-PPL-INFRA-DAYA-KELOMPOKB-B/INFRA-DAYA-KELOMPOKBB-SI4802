@@ -13,6 +13,11 @@ use Illuminate\Support\Facades\DB;
 
 class DisposisiService
 {
+    private const RELASI_DAFTAR = [
+        'laporan.kategori', 'laporan.kelurahan.kecamatan',
+        'laporan.warga', 'petugas', 'admin',
+    ];
+
     /**
      * Generate format nomor surat perintah tugas (SPT) unik: SPT-YYYYMMDD-XXXX
      */
@@ -27,14 +32,9 @@ class DisposisiService
                 ->orderBy('nomor_surat_tugas', 'desc')
                 ->value('nomor_surat_tugas');
 
-            if ($lastSurat) {
-                $lastNumber = (int) substr($lastSurat, -4);
-                $newNumber = str_pad((string) ($lastNumber + 1), 4, '0', STR_PAD_LEFT);
-            } else {
-                $newNumber = '0001';
-            }
+            $lastNumber = (int) substr((string) $lastSurat, -4);
 
-            return "{$prefix}{$newNumber}";
+            return $prefix.str_pad((string) ($lastNumber + 1), 4, '0', STR_PAD_LEFT);
         });
     }
 
@@ -47,34 +47,24 @@ class DisposisiService
         ?int $petugasId = null,
         int $perPage = 10
     ): LengthAwarePaginator {
-        return DisposisiPenugasan::with([
-            'laporan.kategori',
-            'laporan.kelurahan.kecamatan',
-            'laporan.warga',
-            'petugas',
-            'admin',
-        ])
-            ->when($search, function ($query, $search) {
-                $query->where(function ($q) use ($search) {
-                    $q->where('nomor_surat_tugas', 'like', "%{$search}%")
-                        ->orWhereHas('laporan', function ($lq) use ($search) {
-                            $lq->where('nomor_tiket', 'like', "%{$search}%")
-                                ->orWhere('judul', 'like', "%{$search}%");
-                        })
-                        ->orWhereHas('petugas', function ($pq) use ($search) {
-                            $pq->where('name', 'like', "%{$search}%");
-                        });
-                });
-            })
-            ->when($statusPenugasan, function ($query, $statusPenugasan) {
-                $query->where('status_penugasan', $statusPenugasan);
-            })
-            ->when($petugasId, function ($query, $petugasId) {
-                $query->where('petugas_id', $petugasId);
-            })
-            ->orderBy('created_at', 'desc')
-            ->paginate($perPage)
-            ->withQueryString();
+        $query = DisposisiPenugasan::with(self::RELASI_DAFTAR);
+        if ($search) {
+            $pattern = "%{$search}%";
+            $query->where(function ($match) use ($pattern) {
+                $match->where('nomor_surat_tugas', 'like', $pattern)
+                    ->orWhereHas('laporan', fn ($laporan) =>
+                        $laporan->whereAny(['nomor_tiket', 'judul'], 'like', $pattern))
+                    ->orWhereRelation('petugas', 'name', 'like', $pattern);
+            });
+        }
+        if ($statusPenugasan) {
+            $query->where('status_penugasan', $statusPenugasan);
+        }
+        if ($petugasId) {
+            $query->where('petugas_id', $petugasId);
+        }
+
+        return $query->latest()->paginate($perPage)->withQueryString();
     }
 
     /**
@@ -82,14 +72,14 @@ class DisposisiService
      */
     public function getLaporanSiapDisposisi(?string $search = null): Collection
     {
-        return LaporanKerusakan::with(['kelurahan.kecamatan', 'kategori', 'warga'])
-            ->siapDisposisi()
-            ->when($search, function ($query, $search) {
-                $query->where(function ($q) use ($search) {
-                    $q->where('nomor_tiket', 'like', "%{$search}%")
-                        ->orWhere('judul', 'like', "%{$search}%");
-                });
-            })
+        $query = LaporanKerusakan::with(['kelurahan.kecamatan', 'kategori', 'warga'])
+            ->siapDisposisi();
+
+        if ($search) {
+            $query->whereAny(['nomor_tiket', 'judul'], 'like', "%{$search}%");
+        }
+
+        return $query
             ->orderByRaw("CASE WHEN prioritas = 'tinggi' THEN 1 WHEN prioritas = 'sedang' THEN 2 ELSE 3 END")
             ->orderBy('created_at', 'asc')
             ->get();
@@ -114,20 +104,21 @@ class DisposisiService
         string $catatanInstruksi,
         ?string $tanggalDisposisi = null
     ): DisposisiPenugasan {
-        return DB::transaction(function () use ($laporanId, $adminId, $petugasId, $tenggatWaktu, $catatanInstruksi, $tanggalDisposisi) {
+        return DB::transaction(function () use ($laporanId, $adminId, $petugasId, $tenggatWaktu, $catatanInstruksi) {
             // Validasi instruksi: wajib mengandung sekurangnya satu karakter nonspasi (AC16-09)
             if (trim($catatanInstruksi) === '') {
                 throw new \InvalidArgumentException('Instruksi wajib mengandung sekurangnya satu karakter nonspasi.');
             }
 
-            // Validasi laporan & petugas dengan lockForUpdate untuk mencegah disposisi ganda (AC16-08, AC16-12, AC16-13)
-            $laporan = $this->validateDisposisiLaporan($laporanId);
-            $petugas = $this->validateDisposisiPetugas($petugasId);
+            // Validasi laporan & kunci row untuk mencegah disposisi ganda (AC16-12, AC16-13)
+            $laporan = $this->kunciLaporanSiap($laporanId);
+            $petugas = $this->kunciPetugasAktif($petugasId);
 
             // Tanggal disposisi ditetapkan server (PRD 4.4 DATETIME, AC16-11)
             $tanggalDisposisiServer = Carbon::now();
 
-            if ($tenggatWaktu && Carbon::parse($tenggatWaktu)->lt($tanggalDisposisiServer->toDateString())) {
+            $deadline = $tenggatWaktu ? Carbon::parse($tenggatWaktu) : null;
+            if ($deadline && $deadline->lt($tanggalDisposisiServer->toDateString())) {
                 throw new \InvalidArgumentException('Tenggat waktu pelaksanaan tidak boleh lebih awal dari tanggal disposisi.');
             }
 
@@ -144,7 +135,7 @@ class DisposisiService
                 'status_penugasan' => 'ditugaskan',
             ]);
 
-            $tenggatFormat = $tenggatWaktu ? ' Tenggat waktu: ' . Carbon::parse($tenggatWaktu)->translatedFormat('d F Y') . '.' : '';
+            $tenggatFormat = $deadline ? ' Tenggat waktu: ' . $deadline->translatedFormat('d F Y') . '.' : '';
             RiwayatStatus::create([
                 'laporan_id' => $laporan->id,
                 'user_id' => $adminId,
@@ -157,9 +148,17 @@ class DisposisiService
     }
 
     /**
-     * Validasi keberadaan, status, dan ketersediaan disposisi laporan dengan row lock.
+     * Mengambil detail disposisi lengkap beserta relasinya.
      */
-    protected function validateDisposisiLaporan(int $laporanId): LaporanKerusakan
+    public function findDisposisi(int $id): DisposisiPenugasan
+    {
+        return DisposisiPenugasan::with([
+            ...self::RELASI_DAFTAR,
+            'laporan.riwayatStatus.user',
+        ])->findOrFail($id);
+    }
+
+    private function kunciLaporanSiap(int $laporanId): LaporanKerusakan
     {
         $laporan = LaporanKerusakan::lockForUpdate()->find($laporanId);
 
@@ -178,10 +177,7 @@ class DisposisiService
         return $laporan;
     }
 
-    /**
-     * Validasi keberadaan, peran, dan status aktif petugas dengan row lock.
-     */
-    protected function validateDisposisiPetugas(int $petugasId): User
+    private function kunciPetugasAktif(int $petugasId): User
     {
         $petugas = User::where('id', $petugasId)->lockForUpdate()->first();
 
@@ -198,20 +194,5 @@ class DisposisiService
         }
 
         return $petugas;
-    }
-
-    /**
-     * Mengambil detail disposisi lengkap beserta relasinya.
-     */
-    public function findDisposisi(int $id): DisposisiPenugasan
-    {
-        return DisposisiPenugasan::with([
-            'laporan.kategori',
-            'laporan.kelurahan.kecamatan',
-            'laporan.warga',
-            'laporan.riwayatStatus.user',
-            'petugas',
-            'admin',
-        ])->findOrFail($id);
     }
 }

@@ -210,7 +210,7 @@
         <!-- Mobile Drawer Menu -->
         <div x-show="mobileNavOpen" x-transition class="md:hidden border-t border-white/10 bg-[#070B14] px-4 pt-3 pb-6 space-y-3" style="display: none;">
             <a href="{{ url('/') }}" class="block px-3 py-2 rounded-lg text-sm font-semibold text-slate-200 hover:bg-white/10">Beranda</a>
-            <a href="{{ route('laporan.publik.index', [], false) }}" class="block px-3 py-2 rounded-lg text-sm font-semibold text-slate-200 hover:bg-white/10">Daftar Laporan</a>
+            <a href="{{ \Illuminate\Support\Facades\Route::has('laporan.publik.index') ? route('laporan.publik.index', [], false) : '#' }}" class="block px-3 py-2 rounded-lg text-sm font-semibold text-slate-200 hover:bg-white/10">Daftar Laporan</a>
             <a href="{{ route('peta.publik', [], false) }}" class="block px-3 py-2 rounded-lg text-sm font-semibold text-slate-200 hover:bg-white/10">Peta Publik</a>
             <a href="{{ route('tracking.publik', [], false) }}" class="block px-3 py-2 rounded-lg text-sm font-semibold text-slate-200 hover:bg-white/10">Lacak Tiket</a>
             @auth

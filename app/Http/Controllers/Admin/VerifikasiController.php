@@ -7,6 +7,7 @@ use App\Data\PersetujuanLaporanData;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\VerifikasiRequest;
 use App\Models\KategoriInfrastruktur;
+use App\Services\SkorPrioritasService;
 use App\Services\TimelineService;
 use App\Services\VerifikasiLaporanService;
 use App\Services\WilayahService;
@@ -22,10 +23,11 @@ class VerifikasiController extends Controller
         protected VerifikasiLaporanService $verifikasiService,
         protected WilayahService $wilayahService,
         protected TimelineService $timelineService,
+        protected SkorPrioritasService $skorPrioritasService,
     ) {}
 
     /**
-     * Menampilkan daftar aduan kerusakan infrastruktur dengan filter multi-kriteria (PBI-13).
+     * Menampilkan daftar aduan kerusakan infrastruktur dengan filter multi-kriteria (PBI-13 & PBI-42).
      */
     public function index(Request $request): View
     {
@@ -44,21 +46,27 @@ class VerifikasiController extends Controller
         $kecamatanId = $request->query('kecamatan_id');
         $tanggalMulai = $request->query('tanggal_mulai');
         $tanggalAkhir = $request->query('tanggal_akhir');
+        $sort = $request->query('sort');
 
         try {
             $this->guardSimulatedDbError($request);
 
-            $laporanList = $this->verifikasiService->getPaginatedLaporanAdmin(
-                LaporanAdminFilter::fromRequest($request)->toArray()
+            $filters = array_merge(
+                LaporanAdminFilter::fromRequest($request)->toArray(),
+                ['sort' => $sort]
             );
+
+            $laporanList = $this->verifikasiService->getPaginatedLaporanAdmin($filters);
 
             $kategoriList = KategoriInfrastruktur::orderBy('nama_kategori')->get();
             $kecamatanList = $this->wilayahService->getAllKecamatan();
+            $skorConfigCheck = $this->skorPrioritasService->validasiKonfigurasi();
             $databaseError = null;
         } catch (\Throwable $e) {
             $laporanList = new LengthAwarePaginator([], 0, 10);
             $kategoriList = collect();
             $kecamatanList = collect();
+            $skorConfigCheck = ['valid' => true, 'reason' => null];
             $databaseError = 'Kegagalan pemuatan data dari database. Silakan coba beberapa saat lagi.';
         }
 
@@ -72,19 +80,57 @@ class VerifikasiController extends Controller
             'kecamatanId',
             'tanggalMulai',
             'tanggalAkhir',
+            'sort',
+            'skorConfigCheck',
             'databaseError'
         ));
     }
 
     /**
-     * Menampilkan detail laporan kerusakan & bukti untuk verifikasi (PBI-14).
+     * Menampilkan detail laporan kerusakan & bukti untuk verifikasi (PBI-14 & PBI-42).
      */
     public function show(int $id): View
     {
         $laporan = $this->verifikasiService->findLaporan($id);
         $timeline = $this->timelineService->buildTimeline($laporan);
+        $skorConfigCheck = $this->skorPrioritasService->validasiKonfigurasi();
 
-        return view('admin.verifikasi.show', compact('laporan', 'timeline'));
+        if ($laporan->skor_prioritas_status === SkorPrioritasService::STATUS_BELUM_DIHITUNG) {
+            $laporan = $this->skorPrioritasService->hitungDanSimpan($laporan);
+        }
+
+        return view('admin.verifikasi.show', compact('laporan', 'timeline', 'skorConfigCheck'));
+    }
+
+    /**
+     * Menghitung ulang skor prioritas untuk satu laporan secara manual (PBI-42 / FR-42-05).
+     */
+    public function hitungSkor(int $id): RedirectResponse
+    {
+        $laporan = $this->verifikasiService->findLaporan($id);
+        $updated = $this->skorPrioritasService->hitungDanSimpan($laporan);
+
+        if ($updated->hasValidSkorPrioritas()) {
+            return redirect()
+                ->route('admin.verifikasi.show', $id)
+                ->with('success', "Skor prioritas pendukung untuk {$updated->nomor_tiket} berhasil diperbarui (".number_format($updated->skor_prioritas, 2).'/100).');
+        }
+
+        return redirect()
+            ->route('admin.verifikasi.show', $id)
+            ->with('error', 'Skor prioritas belum dapat dihitung: '.($updated->skor_prioritas_rincian['reason'] ?? $updated->skor_prioritas_status_label));
+    }
+
+    /**
+     * Memperbarui skor prioritas seluruh laporan aktif secara batch (PBI-42 / FR-42-05).
+     */
+    public function hitungSemuaSkor(): RedirectResponse
+    {
+        $count = $this->skorPrioritasService->hitungUlangSemuaAktif();
+
+        return redirect()
+            ->route('admin.verifikasi.index')
+            ->with('success', "Pembaruan skor prioritas pendukung selesai diproses untuk {$count} laporan aktif.");
     }
 
     /**

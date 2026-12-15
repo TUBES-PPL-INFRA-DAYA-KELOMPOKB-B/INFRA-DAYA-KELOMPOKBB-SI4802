@@ -34,11 +34,17 @@ class LaporanKerusakan extends Model
         'created_at',
     ];
 
-    protected $casts = [
-        'latitude' => 'float',
-        'longitude' => 'float',
-        'selesai_at' => 'datetime',
-    ];
+    protected function casts(): array
+    {
+        return [
+            'latitude' => 'float',
+            'longitude' => 'float',
+            'selesai_at' => 'datetime',
+            'skor_prioritas' => 'float',
+            'skor_prioritas_rincian' => 'array',
+            'skor_prioritas_updated_at' => 'datetime',
+        ];
+    }
 
     public function warga(): BelongsTo
     {
@@ -106,6 +112,41 @@ class LaporanKerusakan extends Model
         return $this->hasMany(KomentarLaporan::class, 'laporan_id');
     }
 
+    public function upvotes(): HasMany
+    {
+        return $this->hasMany(Upvote::class, 'laporan_id');
+    }
+
+    /**
+     * Memeriksa apakah warga tertentu sudah memberikan upvote pada laporan ini (PBI-40).
+     */
+    public function isUpvotedBy(?User $user): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        if (isset($this->attributes['user_has_upvoted'])) {
+            return (bool) $this->attributes['user_has_upvoted'];
+        }
+
+        if ($this->relationLoaded('upvotes')) {
+            return $this->upvotes->contains('warga_id', $user->id);
+        }
+
+        return $this->upvotes()->where('warga_id', $user->id)->exists();
+    }
+
+    /**
+     * Memeriksa apakah status laporan saat ini diizinkan menerima upvote (PBI-40).
+     */
+    public function canReceiveUpvote(): bool
+    {
+        $allowedStatuses = config('infradaya.upvote.allowed_statuses', ['menunggu_verifikasi', 'diproses']);
+
+        return in_array($this->status, $allowedStatuses, true);
+    }
+
     /**
      * Cek apakah laporan masih dapat diubah atau dibatalkan oleh warga.
      */
@@ -128,5 +169,27 @@ class LaporanKerusakan extends Model
     {
         return $query->where('status', 'diproses')
             ->doesntHave('disposisi');
+    }
+
+    /**
+     * Memeriksa apakah laporan memiliki skor prioritas valid (PBI-42).
+     */
+    public function hasValidSkorPrioritas(): bool
+    {
+        return $this->skor_prioritas_status === 'valid' && $this->skor_prioritas !== null;
+    }
+
+    /**
+     * Label status skor prioritas yang mudah dipahami Admin (AC-42-06).
+     */
+    public function getSkorPrioritasStatusLabelAttribute(): string
+    {
+        return match ($this->skor_prioritas_status) {
+            'valid' => 'Skor Tersedia',
+            'konfigurasi_belum_lengkap' => 'Konfigurasi Bobot Belum Lengkap',
+            'data_tidak_lengkap' => 'Data Faktor Tidak Lengkap',
+            'gagal_hitung' => 'Gagal Menghitung Skor',
+            default => 'Skor Belum Dihitung',
+        };
     }
 }

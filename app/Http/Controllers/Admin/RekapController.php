@@ -10,6 +10,7 @@ use App\Support\Rekap\InvalidRekapInputContext;
 use App\Support\Rekap\LaporanRekapTransformer;
 use App\Support\Rekap\RekapControllerSupport;
 use App\Support\Rekap\RekapFilterInput;
+use App\Support\Rekap\RekapRequestFilters;
 use App\Support\Rekap\RekapRouteContext;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
@@ -24,12 +25,16 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class RekapController extends Controller
 {
+    private RekapRequestFilters $filters;
+
     public function __construct(
         protected RekapService $rekapService,
         protected RekapExportService $rekapExportService,
         protected RekapControllerSupport $support,
         protected LaporanRekapTransformer $transformer,
-    ) {}
+    ) {
+        $this->filters = new RekapRequestFilters($rekapService, $support);
+    }
 
     /**
      * Menampilkan antarmuka rekap laporan periodik (PBI-37) dengan filter periode WIB dan pratinjau tabel.
@@ -37,7 +42,7 @@ class RekapController extends Controller
     public function index(Request $request): View|RedirectResponse|JsonResponse|Response
     {
         $routeContext = RekapRouteContext::fromRequest($request);
-        [$validationErrors, $periodResult, $page] = $this->validateIndexRequest($request);
+        [$validationErrors, $periodResult, $page] = $this->filters->validateIndexRequest($request);
         $filterInput = RekapFilterInput::fromRequest($request, page: $page);
 
         if ($validationErrors !== []) {
@@ -89,10 +94,10 @@ class RekapController extends Controller
     public function show(Request $request, string $id): View|JsonResponse|Response
     {
         $routeContext = RekapRouteContext::fromRequest($request);
-        $backToRekapUrl = $this->buildBackToRekapUrl($request, $routeContext->indexRouteName);
+        $backToRekapUrl = $this->filters->buildBackToRekapUrl($request, $routeContext->indexRouteName);
 
         if (! ctype_digit($id) || (int) $id <= 0) {
-            return $this->renderShowError($request, $routeContext, $backToRekapUrl, 404, 'Laporan tidak ditemukan.', notFound: true);
+            return $this->renderShowError($request, $routeContext, $backToRekapUrl, 404, 'Laporan tidak ditemukan.');
         }
 
         try {
@@ -100,11 +105,11 @@ class RekapController extends Controller
         } catch (\Throwable $e) {
             Log::error('Gagal memuat detail laporan rekap', ['id' => $id, 'error' => $e->getMessage()]);
 
-            return $this->renderShowError($request, $routeContext, $backToRekapUrl, 500, 'Gagal memuat detail laporan. Silakan coba lagi.', loadFailed: true);
+            return $this->renderShowError($request, $routeContext, $backToRekapUrl, 500, 'Gagal memuat detail laporan. Silakan coba lagi.');
         }
 
         if ($laporan === null) {
-            return $this->renderShowError($request, $routeContext, $backToRekapUrl, 404, 'Laporan tidak ditemukan.', notFound: true);
+            return $this->renderShowError($request, $routeContext, $backToRekapUrl, 404, 'Laporan tidak ditemukan.');
         }
 
         if ($request->expectsJson()) {
@@ -139,12 +144,9 @@ class RekapController extends Controller
         }
 
         $params = $validation['params'];
-        $snapshotFilters = [
-            'tanggal_mulai' => $params['tanggal_mulai'],
-            'tanggal_akhir' => $params['tanggal_akhir'],
-            'kategori_id' => $params['kategori_id'],
-            'kecamatan_id' => $params['kecamatan_id'],
-        ];
+        $snapshotFilters = \Illuminate\Support\Arr::only($params, [
+            'tanggal_mulai', 'tanggal_akhir', 'kategori_id', 'kecamatan_id',
+        ]);
 
         try {
             $snapshot = $this->rekapService->getExportSnapshot($snapshotFilters);
@@ -167,7 +169,7 @@ class RekapController extends Controller
      */
     public function exportExcel(Request $request): BinaryFileResponse
     {
-        $filters = $this->extractExportFilterInput($request)->toFiltersArray();
+        $filters = $this->filters->extractExportFilterInput($request)->toFiltersArray();
         $filename = 'rekap-laporan-dsdabm-'.now()->format('Ymd_His').'.xlsx';
 
         return Excel::download(new LaporanRekapExport($filters, $this->rekapService), $filename);
@@ -178,7 +180,7 @@ class RekapController extends Controller
      */
     public function exportPdf(Request $request): Response
     {
-        $filterInput = $this->extractExportFilterInput($request);
+        $filterInput = $this->filters->extractExportFilterInput($request);
         $filters = $filterInput->toFiltersArray();
         $laporanList = $this->rekapService->getCollection($filters);
         $stats = $this->rekapService->getSummaryStats($filters);
@@ -199,28 +201,32 @@ class RekapController extends Controller
      */
     protected function renderInvalidInputResponse(InvalidRekapInputContext $context): Response
     {
-        $previousPeriod = $this->support->resolvePreviousValidPeriod($context->request, 'rekap_last_valid_period');
-        [$rekapData, $filterOptions, $loadFailed] = $this->loadPreviousPeriodFallback($previousPeriod, $context->filterInput);
+        $request = $context->request;
+        $input = $context->filterInput;
+        $previousPeriod = $this->support->resolvePreviousValidPeriod($request, 'rekap_last_valid_period');
+        [$rekapData, $filterOptions, $loadFailed] = $this->loadPreviousPeriodFallback($previousPeriod, $input);
 
         $formFilters = array_merge([
-            'tanggal_mulai' => $context->request->query('tanggal_mulai', $previousPeriod['tanggal_mulai'] ?? ''),
-            'tanggal_akhir' => $context->request->query('tanggal_akhir', $previousPeriod['tanggal_akhir'] ?? ''),
-        ], $context->filterInput->optionalArray());
+            'tanggal_mulai' => $request->query('tanggal_mulai', $previousPeriod['tanggal_mulai'] ?? ''),
+            'tanggal_akhir' => $request->query('tanggal_akhir', $previousPeriod['tanggal_akhir'] ?? ''),
+        ], $input->optionalArray());
 
         $activeFilter = $previousPeriod !== null
-            ? $context->filterInput->withPeriod($previousPeriod['tanggal_mulai'], $previousPeriod['tanggal_akhir'])
-            : $context->filterInput;
+            ? $input->withPeriod($previousPeriod['tanggal_mulai'], $previousPeriod['tanggal_akhir'])
+            : $input;
 
         $viewData = $this->buildIndexViewData(
-            $context->request,
+            $request,
             $context->routeContext,
             $activeFilter,
             $rekapData,
             $filterOptions,
-            activePeriodOverride: $previousPeriod,
-            formFiltersOverride: $formFilters,
-            validationErrors: $context->validationErrors,
-            loadFailed: $loadFailed
+            overrides: [
+                'activePeriod' => $previousPeriod,
+                'filters' => $formFilters,
+                'validationErrors' => $context->validationErrors,
+                'loadFailed' => $loadFailed,
+            ]
         );
 
         return response()->view('admin.rekap.index', $viewData, 422);
@@ -235,6 +241,7 @@ class RekapController extends Controller
     {
         $paginator = $rekapData['laporanList'];
         $stats = $rekapData['stats'];
+        $rows = $paginator->getCollection();
 
         return response()->json([
             'periode' => $this->support->buildPeriodeMeta(
@@ -251,63 +258,10 @@ class RekapController extends Controller
                 'persentase_label' => $stats['persentase_label'],
             ],
             'pagination' => $this->support->buildPaginationMeta($paginator),
-            'data' => $paginator->getCollection()->map(
+            'data' => $rows->map(
                 fn ($item): array => $this->transformer->toIndexRow($item)
             )->values(),
         ]);
-    }
-
-    /**
-     * Membangun URL Kembali ke Rekap yang mempertahankan periode, filter, dan halaman asal.
-     */
-    protected function buildBackToRekapUrl(Request $request, string $indexRouteName): string
-    {
-        $mulai = $request->query('tanggal_mulai');
-        $akhir = $request->query('tanggal_akhir');
-        $validPeriod = null;
-
-        if (is_string($mulai) && is_string($akhir)) {
-            $check = $this->rekapService->validatePeriodInput($mulai, $akhir, true);
-            if ($check['valid']) {
-                $validPeriod = [$check['tanggal_mulai'], $check['tanggal_akhir']];
-            }
-        }
-
-        $pageInfo = $this->support->validatePageNumber($request);
-        $page = $pageInfo['error'] === null ? $pageInfo['page'] : 1;
-        $filterInput = RekapFilterInput::fromRequest(
-            $request,
-            $validPeriod[0] ?? null,
-            $validPeriod[1] ?? null,
-            $page
-        );
-
-        return route($indexRouteName, $filterInput->toQueryParams());
-    }
-
-    /**
-     * @return array{0: array<string, string>, 1: array<string, mixed>, 2: int}
-     */
-    protected function validateIndexRequest(Request $request): array
-    {
-        $validationErrors = [];
-        $pageInfo = $this->support->validatePageNumber($request);
-        if ($pageInfo['error'] !== null) {
-            $validationErrors['page'] = $pageInfo['error'];
-        }
-
-        $hasExplicitPeriod = $request->query->has('tanggal_mulai') || $request->query->has('tanggal_akhir');
-        $periodResult = $this->rekapService->validatePeriodInput(
-            $request->query('tanggal_mulai'),
-            $request->query('tanggal_akhir'),
-            $hasExplicitPeriod
-        );
-
-        if (! $periodResult['valid']) {
-            $validationErrors = array_merge($validationErrors, $periodResult['errors']);
-        }
-
-        return [$validationErrors, $periodResult, $pageInfo['page']];
     }
 
     protected function handleIndexLoadFailure(
@@ -331,10 +285,7 @@ class RekapController extends Controller
             $activeFilter,
             rekapData: null,
             filterOptions: ['kecamatanList' => collect(), 'kategoriList' => collect()],
-            activePeriodOverride: null,
-            formFiltersOverride: $activeFilter->toFiltersArray(),
-            validationErrors: [],
-            loadFailed: true
+            overrides: ['loadFailed' => true]
         );
 
         return response()->view('admin.rekap.index', $viewData, 500);
@@ -366,9 +317,7 @@ class RekapController extends Controller
     /**
      * @param  array<string, mixed>|null  $rekapData
      * @param  array<string, mixed>  $filterOptions
-     * @param  array{tanggal_mulai: string, tanggal_akhir: string}|null  $activePeriodOverride
-     * @param  array<string, mixed>|null  $formFiltersOverride
-     * @param  array<string, string>  $validationErrors
+     * @param  array{activePeriod?: ?array, filters?: array, validationErrors?: array, loadFailed?: bool}  $overrides
      * @return array<string, mixed>
      */
     protected function buildIndexViewData(
@@ -377,18 +326,15 @@ class RekapController extends Controller
         RekapFilterInput $activeFilter,
         ?array $rekapData,
         array $filterOptions,
-        ?array $activePeriodOverride = null,
-        ?array $formFiltersOverride = null,
-        array $validationErrors = [],
-        bool $loadFailed = false,
+        array $overrides = [],
     ): array {
         $activePeriod = $rekapData !== null
-            ? ($activePeriodOverride ?? ['tanggal_mulai' => (string) $activeFilter->tanggalMulai, 'tanggal_akhir' => (string) $activeFilter->tanggalAkhir])
+            ? ($overrides['activePeriod'] ?? ['tanggal_mulai' => (string) $activeFilter->tanggalMulai, 'tanggal_akhir' => (string) $activeFilter->tanggalAkhir])
             : null;
         $exportParams = $activeFilter->toFiltersArray();
 
         return array_merge([
-            'filters' => $formFiltersOverride ?? $exportParams,
+            'filters' => $overrides['filters'] ?? $exportParams,
             'activePeriod' => $activePeriod,
             'activePeriodLabel' => $activePeriod !== null
                 ? $this->rekapService->formatActivePeriodLabel($activePeriod['tanggal_mulai'], $activePeriod['tanggal_akhir'])
@@ -399,8 +345,8 @@ class RekapController extends Controller
             'isPimpinan' => $routeContext->isPimpinan,
             'showRouteName' => $routeContext->showRouteName,
             'returnQueryParams' => $rekapData !== null ? $activeFilter->toQueryParams() : [],
-            'validationErrors' => $validationErrors,
-            'loadFailed' => $loadFailed,
+            'validationErrors' => $overrides['validationErrors'] ?? [],
+            'loadFailed' => $overrides['loadFailed'] ?? false,
             'retryUrl' => $request->fullUrl(),
         ], $routeContext->exportRoutes($exportParams), $filterOptions);
     }
@@ -411,8 +357,6 @@ class RekapController extends Controller
         string $backToRekapUrl,
         int $status,
         string $jsonMessage,
-        bool $notFound = false,
-        bool $loadFailed = false,
     ): JsonResponse|Response {
         if ($request->expectsJson()) {
             return response()->json(['message' => $jsonMessage], $status);
@@ -420,23 +364,11 @@ class RekapController extends Controller
 
         return response()->view('admin.rekap.show', [
             'laporan' => null,
-            'notFound' => $notFound,
-            'loadFailed' => $loadFailed,
+            'notFound' => $status === 404,
+            'loadFailed' => $status === 500,
             'backToRekapUrl' => $backToRekapUrl,
             'isPimpinan' => $routeContext->isPimpinan,
             'retryUrl' => $request->fullUrl(),
         ], $status);
-    }
-
-    protected function extractExportFilterInput(Request $request): RekapFilterInput
-    {
-        $mulai = $request->query('tanggal_mulai');
-        $akhir = $request->query('tanggal_akhir');
-
-        return RekapFilterInput::fromRequest(
-            $request,
-            is_string($mulai) && $this->rekapService->isValidCalendarDate($mulai) ? $mulai : null,
-            is_string($akhir) && $this->rekapService->isValidCalendarDate($akhir) ? $akhir : null
-        );
     }
 }
