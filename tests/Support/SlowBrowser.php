@@ -17,6 +17,20 @@ class SlowBrowser extends Browser
         static::$scenarioName = $name;
     }
 
+    public function step(string $message): static
+    {
+        $this->showHud($message, '#2563eb');
+
+        return $this;
+    }
+
+    public function success(string $message): static
+    {
+        $this->showHud($message, '#16a34a');
+
+        return $this;
+    }
+
     /**
      * Tampilkan/perbarui overlay HUD di luar <body> agar tidak mengganggu assertSee/assertDontSee.
      */

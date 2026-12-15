@@ -9,9 +9,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 class NotifikasiService
 {
-    /**
-     * Mengambil daftar notifikasi milik pengguna secara kronologis (terbaru di atas).
-     */
+    
     public function getNotificationsForUser(int $userId, int $perPage = 15): LengthAwarePaginator
     {
         return Notifikasi::with('laporan')
@@ -22,17 +20,13 @@ class NotifikasiService
             ->withQueryString();
     }
 
-    /**
-     * Menghitung jumlah notifikasi yang belum dibaca oleh pengguna.
-     */
+   
     public function getUnreadCount(int $userId): int
     {
         return Notifikasi::forUser($userId)->unread()->count();
     }
 
-    /**
-     * Membuat record notifikasi baru untuk pemilik laporan.
-     */
+    
     public function createForLaporan(
         LaporanKerusakan $laporan,
         string $judul,
@@ -50,9 +44,7 @@ class NotifikasiService
         ]);
     }
 
-    /**
-     * Pemicu notifikasi saat status laporan_kerusakan berubah.
-     */
+    
     public function notifyStatusChanged(LaporanKerusakan $laporan, string $newStatus): ?Notifikasi
     {
         if (! $laporan->warga_id) {
@@ -67,9 +59,7 @@ class NotifikasiService
         return $this->createForRecipient((int) $laporan->warga_id, $laporan, $payload);
     }
 
-    /**
-     * Pemicu notifikasi saat disposisi diterbitkan ke petugas lapangan (untuk Warga & Petugas).
-     */
+    
     public function notifyDisposisiCreated(DisposisiPenugasan $disposisi): ?Notifikasi
     {
         $laporan = $disposisi->laporan ?? LaporanKerusakan::find($disposisi->laporan_id);
@@ -101,6 +91,7 @@ class NotifikasiService
     /**
      * @param  array{judul: string, pesan: string, status_laporan: string}  $payload
      */
+    // Simpan 1 baris notifikasi ke database (read_at = null)
     private function createForRecipient(int $userId, LaporanKerusakan $laporan, array $payload): Notifikasi
     {
         return Notifikasi::create([
@@ -117,6 +108,7 @@ class NotifikasiService
     /**
      * @return array{judul: string, pesan: string, status_laporan: string}|null
      */
+    // Mapping judul & pesan otomatis sesuai status baru laporan
     private function buildStatusPayload(LaporanKerusakan $laporan, string $newStatus): ?array
     {
         $tiket = $laporan->nomor_tiket;
@@ -147,9 +139,7 @@ class NotifikasiService
         };
     }
 
-    /**
-     * Pemicu notifikasi saat status penugasan petugas berubah (misal: perbaikan dimulai).
-     */
+    
     public function notifyDisposisiStatusChanged(DisposisiPenugasan $disposisi, string $newStatusPenugasan): ?Notifikasi
     {
         $laporan = $disposisi->laporan ?? LaporanKerusakan::find($disposisi->laporan_id);
@@ -174,17 +164,13 @@ class NotifikasiService
         };
     }
 
-    /**
-     * Menandai satu notifikasi sebagai telah dibaca.
-     */
+    
     public function markAsRead(Notifikasi $notifikasi): bool
     {
         return $notifikasi->markAsRead();
     }
 
-    /**
-     * Menandai seluruh notifikasi belum dibaca milik pengguna sebagai telah dibaca.
-     */
+    
     public function markAllAsRead(int $userId): int
     {
         return Notifikasi::forUser($userId)

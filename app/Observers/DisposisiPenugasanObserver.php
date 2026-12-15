@@ -9,9 +9,7 @@ use Illuminate\Support\Facades\Schema;
 
 class DisposisiPenugasanObserver
 {
-    /**
-     * FR22-03 / PBI-28: Buat notifikasi untuk Petugas Lapangan saat disposisi baru diterbitkan.
-     */
+   
     public function created(DisposisiPenugasan $disposisi): void
     {
         if (! Schema::hasColumn('notifikasi', 'tipe')) {

@@ -10,6 +10,14 @@ use Illuminate\Support\Facades\DB;
 
 class SlaCapaianService
 {
+    private const DATE_FORMAT_SHORT = 'd M Y';
+
+    private const LABEL_NO_DATA = 'Tidak ada data';
+
+    private const PERIODE_DEFAULT = '30_hari';
+
+    private const SLA_STANDAR_ALIAS = 'sla_standar as ss';
+
     /**
      * Selesaikan parameter filter periode berdasarkan laporan_kerusakan.created_at (KF-31.4).
      * Pilihan: 7_hari, 30_hari (default), bulan_ini, kustom.
@@ -28,12 +36,12 @@ class SlaCapaianService
         ?string $tanggalMulai = null,
         ?string $tanggalAkhir = null
     ): array {
-        $periodeKey = $periode ?: '30_hari';
+        $periodeKey = $periode ?: self::PERIODE_DEFAULT;
 
         if ($periodeKey === '7_hari') {
             $start = now()->subDays(6)->startOfDay();
             $end = now()->endOfDay();
-            $label = '7 Hari Terakhir ('.$start->translatedFormat('d M Y').' – '.$end->translatedFormat('d M Y').')';
+            $label = '7 Hari Terakhir ('.$start->translatedFormat(self::DATE_FORMAT_SHORT).' – '.$end->translatedFormat(self::DATE_FORMAT_SHORT).')';
         } elseif ($periodeKey === 'bulan_ini') {
             $start = now()->startOfMonth()->startOfDay();
             $end = now()->endOfMonth()->endOfDay();
@@ -46,12 +54,12 @@ class SlaCapaianService
                 [$start, $end] = [(clone $end)->startOfDay(), (clone $start)->endOfDay()];
             }
 
-            $label = $start->translatedFormat('d M Y').' – '.$end->translatedFormat('d M Y');
+            $label = $start->translatedFormat(self::DATE_FORMAT_SHORT).' – '.$end->translatedFormat(self::DATE_FORMAT_SHORT);
         } else {
-            $periodeKey = '30_hari';
+            $periodeKey = self::PERIODE_DEFAULT;
             $start = now()->subDays(29)->startOfDay();
             $end = now()->endOfDay();
-            $label = '30 Hari Terakhir ('.$start->translatedFormat('d M Y').' – '.$end->translatedFormat('d M Y').')';
+            $label = '30 Hari Terakhir ('.$start->translatedFormat(self::DATE_FORMAT_SHORT).' – '.$end->translatedFormat(self::DATE_FORMAT_SHORT).')';
         }
 
         return [
@@ -81,9 +89,67 @@ class SlaCapaianService
      */
     public function getCapaianSlaData(Carbon $start, Carbon $end, ?array $periodeMeta = null): array
     {
-        // Query 1: Master Kategori + Target SLA (1:1 sla_standar)
+        $kategoriMap = $this->fetchKategoriMap();
+        $laporanRows = $this->fetchLaporanTerukurRows($start, $end);
+        $metrics = $this->evaluateLaporanRows($laporanRows, $kategoriMap);
+
+        $totalTerukur = $metrics['total_terukur'];
+        $hasData = $totalTerukur > 0;
+        $capaianSelesaiPersen = $hasData ? round(($metrics['memenuhi_selesai'] / $totalTerukur) * 100, 1) : null;
+        $capaianResponPersen = $hasData ? round(($metrics['memenuhi_respon'] / $totalTerukur) * 100, 1) : null;
+
+        $kategoriBreakdown = $this->buildKategoriChartsAndDetail($kategoriMap);
+
+        return [
+            'periode' => [
+                'key' => $periodeMeta['periode'] ?? self::PERIODE_DEFAULT,
+                'tanggal_mulai' => $start->toDateString(),
+                'tanggal_akhir' => $end->toDateString(),
+                'label' => $periodeMeta['label'] ?? ($start->translatedFormat(self::DATE_FORMAT_SHORT).' – '.$end->translatedFormat(self::DATE_FORMAT_SHORT)),
+            ],
+            'ringkasan' => [
+                'has_data' => $hasData,
+                'total_terukur' => $totalTerukur,
+                'memenuhi_sla' => $metrics['memenuhi_selesai'],
+                'melewati_sla' => $metrics['melewati_selesai'],
+                'capaian_persen' => $capaianSelesaiPersen,
+                'capaian_label' => $capaianSelesaiPersen !== null ? $this->formatPersen($capaianSelesaiPersen) : self::LABEL_NO_DATA,
+                'memenuhi_respon' => $metrics['memenuhi_respon'],
+                'melewati_respon' => $metrics['melewati_respon'],
+                'capaian_respon_persen' => $capaianResponPersen,
+                'capaian_respon_label' => $capaianResponPersen !== null ? $this->formatPersen($capaianResponPersen) : self::LABEL_NO_DATA,
+                'rata_rata_respon_jam' => $metrics['count_durasi_respon'] > 0
+                    ? round($metrics['total_durasi_respon_jam'] / $metrics['count_durasi_respon'], 1)
+                    : 0.0,
+                'rata_rata_selesai_jam' => $metrics['count_durasi_selesai'] > 0
+                    ? round($metrics['total_durasi_selesai_jam'] / $metrics['count_durasi_selesai'], 1)
+                    : 0.0,
+            ],
+            'charts' => [
+                'has_data' => $hasData,
+                'bar_per_kategori' => $kategoriBreakdown['bar_per_kategori'],
+                'donat_penyelesaian' => [
+                    'labels' => ['Memenuhi SLA', 'Melewati SLA'],
+                    'data' => [$metrics['memenuhi_selesai'], $metrics['melewati_selesai']],
+                    'persen' => [
+                        $hasData ? round(($metrics['memenuhi_selesai'] / $totalTerukur) * 100, 1) : 0.0,
+                        $hasData ? round(($metrics['melewati_selesai'] / $totalTerukur) * 100, 1) : 0.0,
+                    ],
+                ],
+            ],
+            'kategori_detail' => $kategoriBreakdown['kategori_detail'],
+        ];
+    }
+
+    /**
+     * Ambil daftar kategori beserta target SLA default/terkonfigurasi sebagai map awal.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function fetchKategoriMap(): array
+    {
         $kategoriRows = KategoriInfrastruktur::query()
-            ->leftJoin('sla_standar as ss', 'kategori_infrastruktur.id', '=', 'ss.kategori_id')
+            ->leftJoin(self::SLA_STANDAR_ALIAS, 'kategori_infrastruktur.id', '=', 'ss.kategori_id')
             ->select([
                 'kategori_infrastruktur.id',
                 'kategori_infrastruktur.nama_kategori',
@@ -108,11 +174,18 @@ class SlaCapaianService
             ];
         }
 
-        // Query 2: Laporan terukur (status Diproses atau Selesai) + disposisi_penugasan + hasil_perbaikan + sla_standar
-        $laporanRows = DB::table('laporan_kerusakan as l')
+        return $kategoriMap;
+    }
+
+    /**
+     * Ambil baris laporan terukur (status diproses/selesai) beserta disposisi, hasil perbaikan, dan SLA.
+     */
+    private function fetchLaporanTerukurRows(Carbon $start, Carbon $end): \Illuminate\Support\Collection
+    {
+        return DB::table('laporan_kerusakan as l')
             ->leftJoin('disposisi_penugasan as dp', 'l.id', '=', 'dp.laporan_id')
             ->leftJoin('hasil_perbaikan as hp', 'dp.id', '=', 'hp.disposisi_id')
-            ->leftJoin('sla_standar as ss', 'l.kategori_id', '=', 'ss.kategori_id')
+            ->leftJoin(self::SLA_STANDAR_ALIAS, 'l.kategori_id', '=', 'ss.kategori_id')
             ->select([
                 'l.id',
                 'l.kategori_id',
@@ -128,87 +201,121 @@ class SlaCapaianService
             ->whereIn('l.status', ['diproses', 'selesai'])
             ->whereBetween('l.created_at', [$start, $end])
             ->get();
+    }
 
-        $totalTerukur = 0;
-        $memenuhiRespon = 0;
-        $melewatiRespon = 0;
-        $memenuhiSelesai = 0;
-        $melewatiSelesai = 0;
-        $totalDurasiResponJam = 0.0;
-        $countDurasiRespon = 0;
-        $totalDurasiSelesaiJam = 0.0;
-        $countDurasiSelesai = 0;
+    /**
+     * Evaluasi setiap baris laporan terhadap target respons dan penyelesaian serta akumulasi per kategori.
+     *
+     * @param  \Illuminate\Support\Collection<int, object>  $laporanRows
+     * @param  array<int, array<string, mixed>>  $kategoriMap
+     * @return array<string, int|float>
+     */
+    private function evaluateLaporanRows(\Illuminate\Support\Collection $laporanRows, array &$kategoriMap): array
+    {
+        $metrics = [
+            'total_terukur' => 0,
+            'memenuhi_respon' => 0,
+            'melewati_respon' => 0,
+            'memenuhi_selesai' => 0,
+            'melewati_selesai' => 0,
+            'total_durasi_respon_jam' => 0.0,
+            'count_durasi_respon' => 0,
+            'total_durasi_selesai_jam' => 0.0,
+            'count_durasi_selesai' => 0,
+        ];
 
         foreach ($laporanRows as $row) {
-            $totalTerukur++;
+            $metrics['total_terukur']++;
             $createdAt = Carbon::parse($row->created_at);
-            $targetResponDetik = ((int) $row->target_respon_jam) * 3600;
-            $targetSelesaiDetik = ((int) $row->target_selesai_jam) * 3600;
 
-            // 1. Evaluasi SLA Respons: disposisi_penugasan.tanggal_disposisi - laporan_kerusakan.created_at
-            $isResponMet = false;
-            if ($row->tanggal_disposisi !== null) {
-                $disposisiAt = Carbon::parse($row->tanggal_disposisi);
-                $responDetik = max(0, $createdAt->diffInSeconds($disposisiAt, false));
-                $totalDurasiResponJam += $responDetik / 3600;
-                $countDurasiRespon++;
+            $responEval = $this->evaluateSlaDuration(
+                $createdAt,
+                $row->tanggal_disposisi,
+                ((int) $row->target_respon_jam) * 3600
+            );
+            $this->accumulateDurationMetric($metrics, 'respon', $responEval);
 
-                if ($responDetik <= $targetResponDetik) {
-                    $isResponMet = true;
-                }
-            }
+            $tanggalSelesaiRaw = $row->status === 'selesai'
+                ? ($row->hasil_tanggal_selesai ?? $row->laporan_selesai_at ?? $row->disposisi_tanggal_selesai)
+                : null;
+            $selesaiEval = $this->evaluateSlaDuration(
+                $createdAt,
+                $tanggalSelesaiRaw,
+                ((int) $row->target_selesai_jam) * 3600
+            );
+            $this->accumulateDurationMetric($metrics, 'selesai', $selesaiEval);
 
-            if ($isResponMet) {
-                $memenuhiRespon++;
-            } else {
-                $melewatiRespon++;
-            }
-
-            // 2. Evaluasi SLA Penyelesaian: hasil_perbaikan.tanggal_selesai - laporan_kerusakan.created_at
-            $isSelesaiMet = false;
-            $tanggalSelesaiRaw = $row->hasil_tanggal_selesai
-                ?? $row->laporan_selesai_at
-                ?? $row->disposisi_tanggal_selesai;
-
-            if ($row->status === 'selesai' && $tanggalSelesaiRaw !== null) {
-                $selesaiAt = Carbon::parse($tanggalSelesaiRaw);
-                $selesaiDetik = max(0, $createdAt->diffInSeconds($selesaiAt, false));
-                $totalDurasiSelesaiJam += $selesaiDetik / 3600;
-                $countDurasiSelesai++;
-
-                if ($selesaiDetik <= $targetSelesaiDetik) {
-                    $isSelesaiMet = true;
-                }
-            }
-
-            if ($isSelesaiMet) {
-                $memenuhiSelesai++;
-            } else {
-                $melewatiSelesai++;
-            }
-
-            // Agregasi per kategori
-            if (isset($kategoriMap[$row->kategori_id])) {
-                $kategoriMap[$row->kategori_id]['total_terukur']++;
-                if ($isResponMet) {
-                    $kategoriMap[$row->kategori_id]['memenuhi_respon']++;
-                } else {
-                    $kategoriMap[$row->kategori_id]['melewati_respon']++;
-                }
-
-                if ($isSelesaiMet) {
-                    $kategoriMap[$row->kategori_id]['memenuhi_selesai']++;
-                } else {
-                    $kategoriMap[$row->kategori_id]['melewati_selesai']++;
-                }
-            }
+            $this->accumulateKategoriStats($kategoriMap, $row->kategori_id, $responEval['met'], $selesaiEval['met']);
         }
 
-        $hasData = $totalTerukur > 0;
-        $capaianSelesaiPersen = $hasData ? round(($memenuhiSelesai / $totalTerukur) * 100, 1) : null;
-        $capaianResponPersen = $hasData ? round(($memenuhiRespon / $totalTerukur) * 100, 1) : null;
+        return $metrics;
+    }
 
-        // Susun dataset Grafik Batang per Kategori (KF-31.2) & rincian tabel kategori
+    /**
+     * Evaluasi apakah sebuah timestamp target terpenuhi dalam batas detik SLA.
+     *
+     * @return array{met: bool, durasi_jam: float|null}
+     */
+    private function evaluateSlaDuration(Carbon $createdAt, ?string $targetRaw, int $targetDetik): array
+    {
+        if ($targetRaw === null) {
+            return ['met' => false, 'durasi_jam' => null];
+        }
+
+        $targetAt = Carbon::parse($targetRaw);
+        $durasiDetik = max(0, $createdAt->diffInSeconds($targetAt, false));
+
+        return [
+            'met' => $durasiDetik <= $targetDetik,
+            'durasi_jam' => $durasiDetik / 3600,
+        ];
+    }
+
+    /**
+     * Akumulasi metrik pemenuhan dan durasi rata-rata SLA (respon / selesai).
+     *
+     * @param  array<string, int|float>  $metrics
+     * @param  array{met: bool, durasi_jam: float|null}  $eval
+     */
+    private function accumulateDurationMetric(array &$metrics, string $type, array $eval): void
+    {
+        if ($eval['durasi_jam'] !== null) {
+            $metrics['total_durasi_'.$type.'_jam'] += $eval['durasi_jam'];
+            $metrics['count_durasi_'.$type]++;
+        }
+
+        $bucket = $eval['met'] ? 'memenuhi_'.$type : 'melewati_'.$type;
+        $metrics[$bucket]++;
+    }
+
+    /**
+     * Akumulasi statistik pemenuhan SLA ke map kategori.
+     *
+     * @param  array<int, array<string, mixed>>  $kategoriMap
+     */
+    private function accumulateKategoriStats(
+        array &$kategoriMap,
+        int|string|null $kategoriId,
+        bool $isResponMet,
+        bool $isSelesaiMet
+    ): void {
+        if ($kategoriId === null || ! isset($kategoriMap[$kategoriId])) {
+            return;
+        }
+
+        $kategoriMap[$kategoriId]['total_terukur']++;
+        $kategoriMap[$kategoriId][$isResponMet ? 'memenuhi_respon' : 'melewati_respon']++;
+        $kategoriMap[$kategoriId][$isSelesaiMet ? 'memenuhi_selesai' : 'melewati_selesai']++;
+    }
+
+    /**
+     * Susun dataset grafik batang per kategori dan rincian tabel kategori.
+     *
+     * @param  array<int, array<string, mixed>>  $kategoriMap
+     * @return array{bar_per_kategori: array<string, mixed>, kategori_detail: array<int, array<string, mixed>>}
+     */
+    private function buildKategoriChartsAndDetail(array $kategoriMap): array
+    {
         $barLabels = [];
         $barResponPersen = [];
         $barSelesaiPersen = [];
@@ -237,50 +344,19 @@ class SlaCapaianService
 
             $kategoriDetail[] = array_merge($kat, [
                 'respon_persen' => $katTotal > 0 ? $katResponPersen : null,
-                'respon_label' => $katTotal > 0 ? $this->formatPersen($katResponPersen) : 'Tidak ada data',
+                'respon_label' => $katTotal > 0 ? $this->formatPersen($katResponPersen) : self::LABEL_NO_DATA,
                 'selesai_persen' => $katTotal > 0 ? $katSelesaiPersen : null,
-                'selesai_label' => $katTotal > 0 ? $this->formatPersen($katSelesaiPersen) : 'Tidak ada data',
+                'selesai_label' => $katTotal > 0 ? $this->formatPersen($katSelesaiPersen) : self::LABEL_NO_DATA,
             ]);
         }
 
         return [
-            'periode' => [
-                'key' => $periodeMeta['periode'] ?? '30_hari',
-                'tanggal_mulai' => $start->toDateString(),
-                'tanggal_akhir' => $end->toDateString(),
-                'label' => $periodeMeta['label'] ?? ($start->translatedFormat('d M Y').' – '.$end->translatedFormat('d M Y')),
-            ],
-            'ringkasan' => [
-                'has_data' => $hasData,
-                'total_terukur' => $totalTerukur,
-                'memenuhi_sla' => $memenuhiSelesai,
-                'melewati_sla' => $melewatiSelesai,
-                'capaian_persen' => $capaianSelesaiPersen,
-                'capaian_label' => $capaianSelesaiPersen !== null ? $this->formatPersen($capaianSelesaiPersen) : 'Tidak ada data',
-                'memenuhi_respon' => $memenuhiRespon,
-                'melewati_respon' => $melewatiRespon,
-                'capaian_respon_persen' => $capaianResponPersen,
-                'capaian_respon_label' => $capaianResponPersen !== null ? $this->formatPersen($capaianResponPersen) : 'Tidak ada data',
-                'rata_rata_respon_jam' => $countDurasiRespon > 0 ? round($totalDurasiResponJam / $countDurasiRespon, 1) : 0.0,
-                'rata_rata_selesai_jam' => $countDurasiSelesai > 0 ? round($totalDurasiSelesaiJam / $countDurasiSelesai, 1) : 0.0,
-            ],
-            'charts' => [
-                'has_data' => $hasData,
-                'bar_per_kategori' => [
-                    'labels' => $barLabels,
-                    'respon_persen' => $barResponPersen,
-                    'selesai_persen' => $barSelesaiPersen,
-                    'respon_meta' => $barResponMeta,
-                    'selesai_meta' => $barSelesaiMeta,
-                ],
-                'donat_penyelesaian' => [
-                    'labels' => ['Memenuhi SLA', 'Melewati SLA'],
-                    'data' => [$memenuhiSelesai, $melewatiSelesai],
-                    'persen' => [
-                        $hasData ? round(($memenuhiSelesai / $totalTerukur) * 100, 1) : 0.0,
-                        $hasData ? round(($melewatiSelesai / $totalTerukur) * 100, 1) : 0.0,
-                    ],
-                ],
+            'bar_per_kategori' => [
+                'labels' => $barLabels,
+                'respon_persen' => $barResponPersen,
+                'selesai_persen' => $barSelesaiPersen,
+                'respon_meta' => $barResponMeta,
+                'selesai_meta' => $barSelesaiMeta,
             ],
             'kategori_detail' => $kategoriDetail,
         ];

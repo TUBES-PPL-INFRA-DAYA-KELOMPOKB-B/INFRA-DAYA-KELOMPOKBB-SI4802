@@ -12,11 +12,13 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote')->hourly();
 
+$defaultWargaEmail = 'warga@bandung.go.id';
+
 /**
  * PBI-07 & PBI-08: Buat laporan baru untuk akun Warga Pelapor di localhost (infradaya_dev)
  */
-Artisan::command('pbi:buat-laporan', function () {
-    $warga = User::where('email', 'warga@bandung.go.id')->first();
+Artisan::command('pbi:buat-laporan', function () use ($defaultWargaEmail) {
+    $warga = User::where('email', $defaultWargaEmail)->first();
     if (! $warga) {
         $this->error('User warga@bandung.go.id belum ditemukan. Jalankan php artisan db:seed terlebih dahulu.');
 
@@ -63,8 +65,8 @@ Artisan::command('pbi:buat-laporan', function () {
 /**
  * PBI-09: Ubah judul dan deskripsi laporan warga di localhost
  */
-Artisan::command('pbi:ubah-laporan', function () {
-    $warga = User::where('email', 'warga@bandung.go.id')->first();
+Artisan::command('pbi:ubah-laporan', function () use ($defaultWargaEmail) {
+    $warga = User::where('email', $defaultWargaEmail)->first();
     $laporan = LaporanKerusakan::where('warga_id', $warga?->id)
         ->where('status', 'menunggu_verifikasi')
         ->latest()
@@ -94,8 +96,8 @@ Artisan::command('pbi:ubah-laporan', function () {
 /**
  * PBI-09: Batalkan laporan warga di localhost dengan alasan pembatalan
  */
-Artisan::command('pbi:batal-laporan', function () {
-    $warga = User::where('email', 'warga@bandung.go.id')->first();
+Artisan::command('pbi:batal-laporan', function () use ($defaultWargaEmail) {
+    $warga = User::where('email', $defaultWargaEmail)->first();
     $laporan = LaporanKerusakan::where('warga_id', $warga?->id)
         ->where('status', 'menunggu_verifikasi')
         ->latest()
@@ -131,8 +133,8 @@ Artisan::command('pbi:batal-laporan', function () {
 /**
  * Cek status seluruh laporan akun Warga Pelapor
  */
-Artisan::command('pbi:status-laporan', function () {
-    $warga = User::where('email', 'warga@bandung.go.id')->first();
+Artisan::command('pbi:status-laporan', function () use ($defaultWargaEmail) {
+    $warga = User::where('email', $defaultWargaEmail)->first();
     if (! $warga) {
         $this->error('User warga@bandung.go.id tidak ditemukan.');
 

@@ -61,8 +61,8 @@ class LaporanRekapTransformer
             'status' => $laporan->status,
             'prioritas' => $laporan->prioritas,
             'kategori' => $laporan->kategori?->nama_kategori ?? 'Data kategori tidak tersedia',
-            'kelurahan' => $kelurahan?->nama_kelurahan ?? 'Data wilayah tidak tersedia',
-            'kecamatan' => $kecamatan?->nama_kecamatan ?? 'Data wilayah tidak tersedia',
+            'kelurahan' => $kelurahan?->nama_kelurahan ?? self::MSG_REGION_UNAVAILABLE,
+            'kecamatan' => $kecamatan?->nama_kecamatan ?? self::MSG_REGION_UNAVAILABLE,
             'latitude' => $laporan->latitude,
             'longitude' => $laporan->longitude,
             'alasan_penolakan' => $laporan->alasan_penolakan,
@@ -102,11 +102,13 @@ class LaporanRekapTransformer
         }
 
         if ($namaKelurahan) {
-            return "Kel. {$namaKelurahan} (Data wilayah tidak tersedia)";
+            return "Kel. {$namaKelurahan} (".self::MSG_REGION_UNAVAILABLE.')';
         }
 
-        return 'Data wilayah tidak tersedia';
+        return self::MSG_REGION_UNAVAILABLE;
     }
+
+    private const MSG_REGION_UNAVAILABLE = 'Data wilayah tidak tersedia';
 
     public function formatWibIso(?CarbonInterface $dateTime): ?string
     {

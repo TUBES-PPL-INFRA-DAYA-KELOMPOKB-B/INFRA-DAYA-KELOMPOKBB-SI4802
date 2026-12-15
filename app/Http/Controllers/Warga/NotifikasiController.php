@@ -15,33 +15,27 @@ class NotifikasiController extends Controller
         protected NotifikasiService $notifikasiService,
     ) {}
 
-    /**
-     * Menampilkan halaman Kotak Notifikasi Status Laporan warga (PBI-28).
-     */
+   
     public function index(): View
     {
-        $userId = (int) auth()->id();
-        $notifikasiList = $this->notifikasiService->getNotificationsForUser($userId, 15);
-        $unreadCount = $this->notifikasiService->getUnreadCount($userId);
+        $userId = (int) auth()->id(); 
+        $notifikasiList = $this->notifikasiService->getNotificationsForUser($userId, 15); // Ambil 15 notif terbaru
+        $unreadCount = $this->notifikasiService->getUnreadCount($userId); 
 
         return view('warga.notifikasi.index', compact('notifikasiList', 'unreadCount'));
     }
 
-    /**
-     * Menandai satu notifikasi telah dibaca (read_at) dan mengarahkan ke detail laporan terkait.
-     */
+     
     public function read(Notifikasi $notifikasi): RedirectResponse
     {
-        Gate::authorize('update', $notifikasi);
+        Gate::authorize('update', $notifikasi); 
 
-        $this->notifikasiService->markAsRead($notifikasi);
+        $this->notifikasiService->markAsRead($notifikasi); 
 
-        return redirect()->route('warga.laporan.show', $notifikasi->laporan_id);
+        return redirect()->route('warga.laporan.show', $notifikasi->laporan_id); 
     }
 
-    /**
-     * Menandai seluruh notifikasi milik warga yang sedang login sebagai telah dibaca.
-     */
+    
     public function markAllRead(): RedirectResponse
     {
         $this->notifikasiService->markAllAsRead((int) auth()->id());

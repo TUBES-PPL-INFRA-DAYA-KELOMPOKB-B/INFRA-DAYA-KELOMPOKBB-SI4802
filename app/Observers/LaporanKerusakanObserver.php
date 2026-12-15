@@ -10,9 +10,7 @@ use Illuminate\Support\Facades\Schema;
 
 class LaporanKerusakanObserver
 {
-    /**
-     * FR22-01 / PBI-28: Buat notifikasi untuk setiap Admin DSDABM saat laporan baru dibuat.
-     */
+    
     public function created(LaporanKerusakan $laporan): void
     {
         $admins = User::where('role', 'admin')
@@ -45,9 +43,7 @@ class LaporanKerusakanObserver
         }
     }
 
-    /**
-     * FR22-02 / PBI-28: Buat notifikasi untuk Warga pelapor saat status laporan berubah.
-     */
+   
     public function updated(LaporanKerusakan $laporan): void
     {
         if (! $laporan->wasChanged('status') || ! $laporan->warga_id) {

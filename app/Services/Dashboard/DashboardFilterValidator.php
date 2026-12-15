@@ -100,11 +100,13 @@ class DashboardFilterValidator
             'tanggal_akhir' => $tanggalAkhirRules,
         ], [
             'periode.in' => 'Jenis periode tidak valid. Pilih harian, mingguan, bulanan, atau tahunan.',
-            'tanggal_mulai.date_format' => 'Format rentang tanggal tidak valid.',
-            'tanggal_akhir.date_format' => 'Format rentang tanggal tidak valid.',
+            'tanggal_mulai.date_format' => self::MSG_INVALID_DATE_RANGE,
+            'tanggal_akhir.date_format' => self::MSG_INVALID_DATE_RANGE,
             'tanggal_akhir.after_or_equal' => 'Tanggal awal tidak boleh lebih besar daripada tanggal akhir.',
         ]);
     }
+
+    private const MSG_INVALID_DATE_RANGE = 'Format rentang tanggal tidak valid.';
 
     /**
      * Validator filter periode tanggal berpasangan (PBI-35 & PBI-36).
@@ -125,8 +127,8 @@ class DashboardFilterValidator
         ], [
             'tanggal_mulai.required_with' => 'Rentang tanggal tidak valid. Tanggal awal dan tanggal akhir harus diisi secara berpasangan.',
             'tanggal_akhir.required_with' => 'Rentang tanggal tidak valid. Tanggal awal dan tanggal akhir harus diisi secara berpasangan.',
-            'tanggal_mulai.date_format' => 'Format rentang tanggal tidak valid.',
-            'tanggal_akhir.date_format' => 'Format rentang tanggal tidak valid.',
+            'tanggal_mulai.date_format' => self::MSG_INVALID_DATE_RANGE,
+            'tanggal_akhir.date_format' => self::MSG_INVALID_DATE_RANGE,
             'tanggal_akhir.after_or_equal' => 'Rentang tanggal tidak valid. Tanggal awal tidak boleh lebih besar daripada tanggal akhir.',
         ]);
     }
