@@ -37,11 +37,12 @@ class TC_ANON_07_RateLimiterMenolakRequestKe6Dalam1MenitTest extends DuskTestCas
         $this->browse(function (Browser $browser) use ($kecamatan, $kelurahan, $kategori, $fixtureFoto) {
             for ($i = 1; $i <= 11; $i++) {
                 $browser->logout()
+                    ->step("TC-ANON-07: Mengirim laporan berulang ke-{$i} dari 11")
                     ->visit(route('warga.laporan.create'))
                     ->waitFor('#leafletMap', 5)
-                    ->type('judul', "Uji Rate Limit Dusk #{$i}")
+                    ->typeSlowly('judul', "Uji Rate Limit Dusk #{$i}", 40)
                     ->select('kategori_id', (string) $kategori->id)
-                    ->type('deskripsi_kondisi', 'Pengujian batas pengiriman laporan berulang.')
+                    ->typeSlowly('deskripsi_kondisi', 'Pengujian batas pengiriman laporan berulang.', 40)
                     ->select('#kecamatan_select', (string) $kecamatan->id)
                     ->waitFor("#kelurahan_id option[value='{$kelurahan->id}']", 5)
                     ->select('#kelurahan_id', (string) $kelurahan->id)
@@ -50,7 +51,8 @@ class TC_ANON_07_RateLimiterMenolakRequestKe6Dalam1MenitTest extends DuskTestCas
 
                 if ($i === 11) {
                     $browser->waitForText('429', 5)
-                        ->assertSee('429');
+                        ->assertSee('429')
+                        ->success('TC-ANON-07 SELESAI: Request ke-11 ditolak HTTP 429 Too Many Requests.');
                 } else {
                     $browser->waitForText('berhasil dikirim', 10);
                 }

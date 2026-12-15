@@ -42,26 +42,29 @@ class TC_ANON_02_GuestMengirimLaporanDenganKontakOpsionalTest extends DuskTestCa
 
         $this->browse(function (Browser $browser) use ($kecamatan, $kelurahan, $kategori, $admin, $fixtureFoto, $judul) {
             $browser->logout()
+                ->step('TC-ANON-02: Guest mengirim laporan anonim tanpa login')
                 ->visit(route('warga.laporan.create'))
                 ->waitFor('#leafletMap', 5)
-                ->type('judul', $judul)
+                ->typeSlowly('judul', $judul, 80)
                 ->select('kategori_id', (string) $kategori->id)
-                ->type('deskripsi_kondisi', 'Kerusakan trotoar di sekitar persimpangan.')
+                ->typeSlowly('deskripsi_kondisi', 'Kerusakan trotoar di sekitar persimpangan.', 60)
                 ->select('#kecamatan_select', (string) $kecamatan->id)
                 ->waitFor("#kelurahan_id option[value='{$kelurahan->id}']", 5)
                 ->select('#kelurahan_id', (string) $kelurahan->id)
-                ->type('@patokan-lokasi', 'Jl. Buah Batu No. 45')
+                ->typeSlowly('@patokan-lokasi', 'Jl. Buah Batu No. 45', 80)
                 ->attach('foto_bukti_sebelum', $fixtureFoto)
                 ->click('@submit-btn')
                 ->waitForText('berhasil dikirim', 10);
 
             $laporan = LaporanKerusakan::where('judul', $judul)->latest('id')->firstOrFail();
 
-            $browser->loginAs($admin)
+            $browser->visualLogin($admin)
+                ->step('Admin membuka detail tiket untuk melihat pelapor Warga Anonim')
                 ->visit(route('admin.verifikasi.show', $laporan->id))
                 ->waitForText($laporan->nomor_tiket, 5)
                 ->assertSee('Warga Anonim')
-                ->assertSee($judul);
+                ->assertSee($judul)
+                ->success('TC-ANON-02 SELESAI: Laporan anonim tampil sebagai Warga Anonim di panel Admin.');
         });
     }
 }

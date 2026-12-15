@@ -36,20 +36,25 @@ class TC_ANON_01_GuestMengirimLaporanValidTanpaLoginTest extends DuskTestCase
 
         $this->browse(function (Browser $browser) use ($kecamatan, $kelurahan, $kategori, $fixtureFoto) {
             $browser->logout()
+                ->step('TC-ANON-01: Guest membuka form pengaduan publik tanpa login')
                 ->visit(route('warga.laporan.create'))
                 ->waitFor('#leafletMap', 5)
-                ->type('judul', 'Jalan berlubang parah (Dusk TC-ANON-01)')
+                ->step('Mengisi judul, kategori, dan deskripsi kerusakan secara perlahan')
+                ->typeSlowly('judul', 'Jalan berlubang parah (Dusk TC-ANON-01)', 80)
                 ->select('kategori_id', (string) $kategori->id)
-                ->type('deskripsi_kondisi', 'Lubang besar di badan jalan membahayakan pengendara.')
+                ->typeSlowly('deskripsi_kondisi', 'Lubang besar di badan jalan membahayakan pengendara.', 60)
+                ->step('Memilih wilayah Kecamatan Coblong dan Kelurahan Dago')
                 ->select('#kecamatan_select', (string) $kecamatan->id)
                 ->waitFor("#kelurahan_id option[value='{$kelurahan->id}']", 5)
                 ->select('#kelurahan_id', (string) $kelurahan->id)
-                ->type('@patokan-lokasi', 'Jl. Buah Batu No. 45')
+                ->typeSlowly('@patokan-lokasi', 'Jl. Buah Batu No. 45', 80)
+                ->step('Mengunggah foto bukti kerusakan dan klik Kirim Laporan')
                 ->attach('foto_bukti_sebelum', $fixtureFoto)
                 ->click('@submit-btn')
                 ->waitForText('berhasil dikirim', 10)
                 ->assertSee('berhasil dikirim')
-                ->assertSee('INFRA-');
+                ->assertSee('INFRA-')
+                ->success('TC-ANON-01 SELESAI: Laporan anonim terkirim & nomor tiket terbit!');
         });
     }
 }

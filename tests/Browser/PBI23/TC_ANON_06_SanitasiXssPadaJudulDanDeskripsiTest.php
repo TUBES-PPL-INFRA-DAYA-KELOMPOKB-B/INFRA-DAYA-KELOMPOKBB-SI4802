@@ -36,11 +36,12 @@ class TC_ANON_06_SanitasiXssPadaJudulDanDeskripsiTest extends DuskTestCase
 
         $this->browse(function (Browser $browser) use ($kecamatan, $kelurahan, $kategori, $fixtureFoto) {
             $browser->logout()
+                ->step('TC-ANON-06: Mengirimkan payload XSS <script> pada judul dan deskripsi')
                 ->visit(route('warga.laporan.create'))
                 ->waitFor('#leafletMap', 5)
-                ->type('judul', "<script>alert('xss')</script>Trotoar amblas")
+                ->typeSlowly('judul', "<script>alert('xss')</script>Trotoar amblas", 70)
                 ->select('kategori_id', (string) $kategori->id)
-                ->type('deskripsi_kondisi', "<script>alert('xss')</script>Trotoar amblas di depan halte.")
+                ->typeSlowly('deskripsi_kondisi', "<script>alert('xss')</script>Trotoar amblas di depan halte.", 60)
                 ->select('#kecamatan_select', (string) $kecamatan->id)
                 ->waitFor("#kelurahan_id option[value='{$kelurahan->id}']", 5)
                 ->select('#kelurahan_id', (string) $kelurahan->id)
@@ -48,7 +49,8 @@ class TC_ANON_06_SanitasiXssPadaJudulDanDeskripsiTest extends DuskTestCase
                 ->click('@submit-btn')
                 ->waitForText('berhasil dikirim', 10)
                 ->assertSee('Trotoar amblas')
-                ->assertDontSee("<script>alert('xss')</script>");
+                ->assertDontSee("<script>alert('xss')</script>")
+                ->success('TC-ANON-06 SELESAI: Tag <script> dibersihkan dan tidak dieksekusi.');
         });
     }
 }
