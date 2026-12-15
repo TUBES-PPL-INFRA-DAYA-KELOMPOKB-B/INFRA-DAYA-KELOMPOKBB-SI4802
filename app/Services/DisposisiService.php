@@ -104,7 +104,7 @@ class DisposisiService
         string $catatanInstruksi,
         ?string $tanggalDisposisi = null
     ): DisposisiPenugasan {
-        return DB::transaction(function () use ($laporanId, $adminId, $petugasId, $tenggatWaktu, $catatanInstruksi) {
+        return \App\Support\TransaksiPenugasan::jalankan(function () use ($laporanId, $adminId, $petugasId, $tenggatWaktu, $catatanInstruksi) {
             // Validasi instruksi: wajib mengandung sekurangnya satu karakter nonspasi (AC16-09)
             if (trim($catatanInstruksi) === '') {
                 throw new \InvalidArgumentException('Instruksi wajib mengandung sekurangnya satu karakter nonspasi.');

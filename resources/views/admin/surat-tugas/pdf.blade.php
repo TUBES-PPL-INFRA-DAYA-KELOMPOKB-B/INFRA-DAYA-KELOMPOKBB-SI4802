@@ -109,7 +109,7 @@
             margin: 4px 0;
             word-wrap: break-word;
             overflow-wrap: break-word;
-            white-space: pre-wrap;
+            white-space: normal;
             line-height: 1.4;
             page-break-inside: auto;
         }
@@ -243,19 +243,20 @@
                             Paling lambat diselesaikan pada hari: <strong>{{ \Illuminate\Support\Carbon::parse($disposisi->tenggat_waktu)->translatedFormat('l, d F Y') }}</strong>
                         @endif
                     </li>
-                    <li>
-                        <strong>Instruksi Khusus & Arahan Teknis:</strong>
-                        <div class="instruksi-box">
-                            {{ $disposisi->catatan_instruksi }}
-                        </div>
-                    </li>
-                    <li>
-                        Mendokumentasikan foto hasil pekerjaan sesudah perbaikan (<em>after</em>) dan memperbarui status pengerjaan secara berkala melalui sistem <strong>INFRA-DAYA</strong>.
-                    </li>
                 </ol>
             </td>
         </tr>
     </table>
+
+    <div style="margin-left: 27%;">
+        <strong>4. Instruksi Khusus &amp; Arahan Teknis</strong>
+        <div class="instruksi-box">
+            @foreach (preg_split('/\R/u', $disposisi->catatan_instruksi) as $baris)
+                <div>{{ $baris === '' ? "\u{00A0}" : $baris }}</div>
+            @endforeach
+        </div>
+        <p>5. Mendokumentasikan foto hasil pekerjaan sesudah perbaikan (<em>after</em>) dan memperbarui status pengerjaan secara berkala melalui sistem <strong>INFRA-DAYA</strong>.</p>
+    </div>
 
     <!-- TANDA TANGAN (AC18-08, AC18-10, AC18-13) -->
     <table class="ttd-table">

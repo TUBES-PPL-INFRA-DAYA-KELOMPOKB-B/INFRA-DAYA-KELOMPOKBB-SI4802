@@ -44,19 +44,25 @@ class PBI38RekapExportUnitTest extends TestCase
         $kategori = KategoriInfrastruktur::factory()->create();
         $kecamatan = Kecamatan::factory()->create();
 
-        $allFilter = $this->service->validateExportParameters('2026-10-01', '2026-10-31', '', null, 'pdf');
+        $allFilter = $this->service->validateExportParameters([
+            'tanggal_mulai' => '2026-10-01',
+            'tanggal_akhir' => '2026-10-31',
+            'kategori_id' => '',
+            'kecamatan_id' => null,
+            'format' => 'pdf',
+        ]);
         $this->assertTrue($allFilter['valid']);
         $this->assertNull($allFilter['params']['kategori_id']);
         $this->assertNull($allFilter['params']['kecamatan_id']);
         $this->assertSame('pdf', $allFilter['params']['format']);
 
-        $specificFilter = $this->service->validateExportParameters(
-            '2026-10-01',
-            '2026-10-31',
-            (string) $kategori->id,
-            (string) $kecamatan->id,
-            'xlsx'
-        );
+        $specificFilter = $this->service->validateExportParameters([
+            'tanggal_mulai' => '2026-10-01',
+            'tanggal_akhir' => '2026-10-31',
+            'kategori_id' => (string) $kategori->id,
+            'kecamatan_id' => (string) $kecamatan->id,
+            'format' => 'xlsx',
+        ]);
         $this->assertTrue($specificFilter['valid']);
         $this->assertSame($kategori->id, $specificFilter['params']['kategori_id']);
         $this->assertSame($kecamatan->id, $specificFilter['params']['kecamatan_id']);
@@ -65,24 +71,54 @@ class PBI38RekapExportUnitTest extends TestCase
 
     public function test_validate_export_parameters_rejects_invalid_dates_missing_ids_and_unsupported_formats(): void
     {
-        $badDate = $this->service->validateExportParameters('2026-10-31', '2026-10-01', null, null, 'pdf');
+        $badDate = $this->service->validateExportParameters([
+            'tanggal_mulai' => '2026-10-31',
+            'tanggal_akhir' => '2026-10-01',
+            'kategori_id' => null,
+            'kecamatan_id' => null,
+            'format' => 'pdf',
+        ]);
         $this->assertFalse($badDate['valid']);
         $this->assertArrayHasKey('tanggal_mulai', $badDate['errors']);
 
-        $badIds = $this->service->validateExportParameters('2026-10-01', '2026-10-31', '999999', 'abc', 'pdf');
+        $badIds = $this->service->validateExportParameters([
+            'tanggal_mulai' => '2026-10-01',
+            'tanggal_akhir' => '2026-10-31',
+            'kategori_id' => '999999',
+            'kecamatan_id' => 'abc',
+            'format' => 'pdf',
+        ]);
         $this->assertFalse($badIds['valid']);
         $this->assertArrayHasKey('kategori_id', $badIds['errors']);
         $this->assertArrayHasKey('kecamatan_id', $badIds['errors']);
 
-        $emptyFormat = $this->service->validateExportParameters('2026-10-01', '2026-10-31', null, null, '');
+        $emptyFormat = $this->service->validateExportParameters([
+            'tanggal_mulai' => '2026-10-01',
+            'tanggal_akhir' => '2026-10-31',
+            'kategori_id' => null,
+            'kecamatan_id' => null,
+            'format' => '',
+        ]);
         $this->assertFalse($emptyFormat['valid']);
         $this->assertArrayHasKey('format', $emptyFormat['errors']);
 
-        $csvFormat = $this->service->validateExportParameters('2026-10-01', '2026-10-31', null, null, 'csv');
+        $csvFormat = $this->service->validateExportParameters([
+            'tanggal_mulai' => '2026-10-01',
+            'tanggal_akhir' => '2026-10-31',
+            'kategori_id' => null,
+            'kecamatan_id' => null,
+            'format' => 'csv',
+        ]);
         $this->assertFalse($csvFormat['valid']);
         $this->assertArrayHasKey('format', $csvFormat['errors']);
 
-        $exeFormat = $this->service->validateExportParameters('2026-10-01', '2026-10-31', null, null, 'exe');
+        $exeFormat = $this->service->validateExportParameters([
+            'tanggal_mulai' => '2026-10-01',
+            'tanggal_akhir' => '2026-10-31',
+            'kategori_id' => null,
+            'kecamatan_id' => null,
+            'format' => 'exe',
+        ]);
         $this->assertFalse($exeFormat['valid']);
         $this->assertArrayHasKey('format', $exeFormat['errors']);
     }

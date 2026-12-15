@@ -107,132 +107,94 @@ function applyUnupvotedVisual(widget) {
     }
 }
 
-document.addEventListener('click', async (event) => {
-    const upvoteBtn = event.target.closest('[data-upvote-btn]');
-    if (upvoteBtn) {
-        if (upvoteBtn.disabled || upvoteBtn.dataset.loading === 'true') return;
+function requireLogin(widget, message) {
+    setFeedback(widget, message, 'warning', widget.dataset.loginUrl || '/login');
+}
 
-        const widget = upvoteBtn.closest('.upvote-widget');
-        if (!widget) return;
+function sendVote(widget, cancel) {
+    const options = {
+        method: cancel ? 'DELETE' : 'POST',
+        headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': getCsrfToken(),
+            'X-Requested-With': 'XMLHttpRequest',
+        },
+    };
+    if (!cancel) options.body = JSON.stringify({});
+    return fetch(cancel ? widget.dataset.cancelUrl : widget.dataset.upvoteUrl, options);
+}
 
-        if (widget.dataset.authenticated !== 'true') {
-            setFeedback(
-                widget,
-                'Silakan masuk (login) sebagai warga terlebih dahulu untuk memberikan upvote.',
-                'warning',
-                widget.dataset.loginUrl || '/login'
-            );
+function updateVoteCount(widget, count) {
+    const element = widget.querySelector('[data-upvote-count]');
+    if (element && typeof count === 'number') {
+        element.textContent = String(count);
+    }
+}
+
+function showVoteSuccess(widget, data, cancel) {
+    if (cancel) {
+        applyUnupvotedVisual(widget);
+        setFeedback(widget, data.message || 'Upvote berhasil dibatalkan.', 'warning');
+        return;
+    }
+    applyUpvotedVisual(widget, data.can_cancel !== false);
+    setFeedback(widget, data.message || 'Upvote berhasil diberikan.', 'success');
+}
+
+function showVoteError(widget, button, data, cancel) {
+    if (!cancel && data.already_upvoted) {
+        applyUpvotedVisual(widget, data.can_cancel !== false);
+    } else {
+        button.disabled = false;
+    }
+    const fallback = cancel ? 'Gagal membatalkan upvote.' : 'Gagal memberikan upvote. Silakan coba lagi.';
+    setFeedback(widget, data.message || fallback, 'error');
+}
+
+async function handleVote(widget, button, cancel) {
+    button.dataset.loading = 'true';
+    button.disabled = true;
+    try {
+        const response = await sendVote(widget, cancel);
+        if (response.status === 401) {
+            button.disabled = false;
+            requireLogin(widget, cancel
+                ? 'Silakan masuk (login) terlebih dahulu.'
+                : 'Sesi Anda belum aktif. Silakan masuk (login) terlebih dahulu untuk memberikan upvote.');
             return;
         }
 
-        upvoteBtn.dataset.loading = 'true';
-        upvoteBtn.disabled = true;
-
-        try {
-            const response = await fetch(widget.dataset.upvoteUrl, {
-                method: 'POST',
-                headers: {
-                    Accept: 'application/json',
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': getCsrfToken(),
-                    'X-Requested-With': 'XMLHttpRequest',
-                },
-                body: JSON.stringify({}),
-            });
-
-            if (response.status === 401) {
-                upvoteBtn.disabled = false;
-                setFeedback(
-                    widget,
-                    'Sesi Anda belum aktif. Silakan masuk (login) terlebih dahulu untuk memberikan upvote.',
-                    'warning',
-                    widget.dataset.loginUrl || '/login'
-                );
-                return;
-            }
-
-            const data = await response.json().catch(() => ({}));
-            const countEl = widget.querySelector('[data-upvote-count]');
-
-            if (response.ok && data.success) {
-                if (countEl && typeof data.upvotes_count === 'number') {
-                    countEl.textContent = String(data.upvotes_count);
-                }
-                applyUpvotedVisual(widget, data.can_cancel !== false);
-                setFeedback(widget, data.message || 'Upvote berhasil diberikan.', 'success');
-            } else {
-                if (countEl && typeof data.upvotes_count === 'number') {
-                    countEl.textContent = String(data.upvotes_count);
-                }
-                if (data.already_upvoted) {
-                    applyUpvotedVisual(widget, data.can_cancel !== false);
-                } else {
-                    upvoteBtn.disabled = false;
-                }
-                setFeedback(widget, data.message || 'Gagal memberikan upvote. Silakan coba lagi.', 'error');
-            }
-        } catch (err) {
-            upvoteBtn.disabled = false;
-            setFeedback(widget, 'Gagal terhubung ke server. Jumlah dukungan tidak berubah.', 'error');
-        } finally {
-            delete upvoteBtn.dataset.loading;
+        const data = await response.json().catch(() => ({}));
+        updateVoteCount(widget, data.upvotes_count);
+        if (response.ok && data.success) {
+            showVoteSuccess(widget, data, cancel);
+        } else {
+            showVoteError(widget, button, data, cancel);
         }
+    } catch {
+        button.disabled = false;
+        const message = cancel
+            ? 'Gagal terhubung ke server. Status dukungan tetap aman.'
+            : 'Gagal terhubung ke server. Jumlah dukungan tidak berubah.';
+        setFeedback(widget, message, 'error');
+    } finally {
+        delete button.dataset.loading;
+    }
+}
+
+document.addEventListener('click', async (event) => {
+    const upvote = event.target.closest('[data-upvote-btn]');
+    const button = upvote || event.target.closest('[data-cancel-upvote-btn]');
+    if (!button || button.disabled || button.dataset.loading === 'true') return;
+
+    const widget = button.closest('.upvote-widget');
+    if (!widget) return;
+
+    if (upvote && widget.dataset.authenticated !== 'true') {
+        requireLogin(widget, 'Silakan masuk (login) sebagai warga terlebih dahulu untuk memberikan upvote.');
         return;
     }
 
-    const cancelBtn = event.target.closest('[data-cancel-upvote-btn]');
-    if (cancelBtn) {
-        if (cancelBtn.disabled || cancelBtn.dataset.loading === 'true') return;
-
-        const widget = cancelBtn.closest('.upvote-widget');
-        if (!widget) return;
-
-        cancelBtn.dataset.loading = 'true';
-        cancelBtn.disabled = true;
-
-        try {
-            const response = await fetch(widget.dataset.cancelUrl, {
-                method: 'DELETE',
-                headers: {
-                    Accept: 'application/json',
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': getCsrfToken(),
-                    'X-Requested-With': 'XMLHttpRequest',
-                },
-            });
-
-            if (response.status === 401) {
-                cancelBtn.disabled = false;
-                setFeedback(
-                    widget,
-                    'Silakan masuk (login) terlebih dahulu.',
-                    'warning',
-                    widget.dataset.loginUrl || '/login'
-                );
-                return;
-            }
-
-            const data = await response.json().catch(() => ({}));
-            const countEl = widget.querySelector('[data-upvote-count]');
-
-            if (response.ok && data.success) {
-                if (countEl && typeof data.upvotes_count === 'number') {
-                    countEl.textContent = String(data.upvotes_count);
-                }
-                applyUnupvotedVisual(widget);
-                setFeedback(widget, data.message || 'Upvote berhasil dibatalkan.', 'warning');
-            } else {
-                if (countEl && typeof data.upvotes_count === 'number') {
-                    countEl.textContent = String(data.upvotes_count);
-                }
-                cancelBtn.disabled = false;
-                setFeedback(widget, data.message || 'Gagal membatalkan upvote.', 'error');
-            }
-        } catch (err) {
-            cancelBtn.disabled = false;
-            setFeedback(widget, 'Gagal terhubung ke server. Status dukungan tetap aman.', 'error');
-        } finally {
-            delete cancelBtn.dataset.loading;
-        }
-    }
+    await handleVote(widget, button, !upvote);
 });

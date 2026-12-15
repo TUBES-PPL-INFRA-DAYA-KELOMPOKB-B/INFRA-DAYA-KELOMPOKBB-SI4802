@@ -10,16 +10,27 @@ use Illuminate\Http\Request;
  */
 final readonly class RekapFilterInput
 {
-    public function __construct(
+    public ?int $kecamatanId;
+    public ?int $kategoriId;
+    public ?string $status;
+    public ?string $prioritas;
+    public ?string $search;
+
+    /**
+     * @param array{kecamatan_id:?int,kategori_id:?int,status:?string,prioritas:?string,search:?string} $filters
+     */
+    private function __construct(
         public ?string $tanggalMulai,
         public ?string $tanggalAkhir,
-        public ?int $kecamatanId,
-        public ?int $kategoriId,
-        public ?string $status,
-        public ?string $prioritas,
-        public ?string $search,
-        public int $page = 1,
-    ) {}
+        array $filters,
+        public int $page,
+    ) {
+        $this->kecamatanId = $filters['kecamatan_id'];
+        $this->kategoriId = $filters['kategori_id'];
+        $this->status = $filters['status'];
+        $this->prioritas = $filters['prioritas'];
+        $this->search = $filters['search'];
+    }
 
     public static function fromRequest(Request $request, ?string $tanggalMulai = null, ?string $tanggalAkhir = null, int $page = 1): self
     {
@@ -33,30 +44,18 @@ final readonly class RekapFilterInput
         $prioritas = $request->query('prioritas');
         $search = $request->query('search');
 
-        return new self(
-            tanggalMulai: $tanggalMulai,
-            tanggalAkhir: $tanggalAkhir,
-            kecamatanId: $kecamatanId ? (int) $kecamatanId : null,
-            kategoriId: $kategoriId ? (int) $kategoriId : null,
-            status: $validStatus,
-            prioritas: is_string($prioritas) && $prioritas !== '' ? $prioritas : null,
-            search: is_string($search) && trim($search) !== '' ? trim($search) : null,
-            page: $page,
-        );
+        return new self($tanggalMulai, $tanggalAkhir, [
+            'kecamatan_id' => $kecamatanId ? (int) $kecamatanId : null,
+            'kategori_id' => $kategoriId ? (int) $kategoriId : null,
+            'status' => $validStatus,
+            'prioritas' => is_string($prioritas) && $prioritas !== '' ? $prioritas : null,
+            'search' => is_string($search) && trim($search) !== '' ? trim($search) : null,
+        ], $page);
     }
 
     public function withPeriod(string $tanggalMulai, string $tanggalAkhir): self
     {
-        return new self(
-            tanggalMulai: $tanggalMulai,
-            tanggalAkhir: $tanggalAkhir,
-            kecamatanId: $this->kecamatanId,
-            kategoriId: $this->kategoriId,
-            status: $this->status,
-            prioritas: $this->prioritas,
-            search: $this->search,
-            page: $this->page,
-        );
+        return new self($tanggalMulai, $tanggalAkhir, $this->optionalArray(), $this->page);
     }
 
     /**

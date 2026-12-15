@@ -289,19 +289,18 @@ class RekapService
      *
      * @return array{valid: bool, errors: array<string, string>, params: array<string, mixed>}
      */
-    public function validateExportParameters(
-        mixed $tanggalMulai,
-        mixed $tanggalAkhir,
-        mixed $kategoriId,
-        mixed $kecamatanId,
-        mixed $format
-    ): array {
-        $period = $this->validatePeriodInput($tanggalMulai, $tanggalAkhir, true);
+    public function validateExportParameters(array $input): array
+    {
+        $period = $this->validatePeriodInput(
+            $input['tanggal_mulai'] ?? null,
+            $input['tanggal_akhir'] ?? null,
+            true
+        );
 
         return RekapExportValidation::resolve($period, [
-            'kategori_id' => $kategoriId,
-            'kecamatan_id' => $kecamatanId,
-            'format' => $format,
+            'kategori_id' => $input['kategori_id'] ?? null,
+            'kecamatan_id' => $input['kecamatan_id'] ?? null,
+            'format' => $input['format'] ?? null,
         ]);
     }
 
@@ -352,8 +351,8 @@ class RekapService
             'tanggal_mulai' => $tanggalMulai,
             'tanggal_akhir' => $tanggalAkhir,
             'periode_label' => $this->formatActivePeriodLabel($tanggalMulai, $tanggalAkhir),
-            'kategori_label' => $this->resolveMasterLabel(KategoriInfrastruktur::class, 'nama_kategori', $kategoriId, 'Semua Kategori', 'Kategori Tidak Dikenal'),
-            'kecamatan_label' => $this->resolveMasterLabel(Kecamatan::class, 'nama_kecamatan', $kecamatanId, 'Semua Kecamatan', 'Kecamatan Tidak Dikenal'),
+            'kategori_label' => $this->resolveMasterLabel(KategoriInfrastruktur::class, 'nama_kategori', $kategoriId, 'Kategori'),
+            'kecamatan_label' => $this->resolveMasterLabel(Kecamatan::class, 'nama_kecamatan', $kecamatanId, 'Kecamatan'),
             'dasar_tanggal' => 'Berdasarkan tanggal pembuatan laporan (created_at) dalam WIB',
             'dasar_status' => 'Status merupakan kondisi terbaru saat data ekspor dibaca',
             'exported_at_wib' => $exportedAtWib,
@@ -412,12 +411,12 @@ class RekapService
             ->orderBy('laporan_kerusakan.id', 'desc');
     }
 
-    private function resolveMasterLabel(string $modelClass, string $column, mixed $id, string $defaultLabel, string $fallbackLabel): string
+    private function resolveMasterLabel(string $modelClass, string $column, mixed $id, string $label): string
     {
         if (empty($id)) {
-            return $defaultLabel;
+            return 'Semua '.$label;
         }
 
-        return $modelClass::query()->whereKey($id)->value($column) ?? $fallbackLabel;
+        return $modelClass::query()->whereKey($id)->value($column) ?? $label.' Tidak Dikenal';
     }
 }

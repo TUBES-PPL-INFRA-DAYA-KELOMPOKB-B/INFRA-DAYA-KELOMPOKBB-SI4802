@@ -130,10 +130,18 @@ class PetugasService
      *
      * @return array{success: bool, message: string, status?: string, blocking_tasks?: Collection}
      */
-    public function toggleStatus(int $id): array
+    public function toggleStatus(int $id, ?bool $target = null): array
     {
-        return DB::transaction(function () use ($id) {
+        return \App\Support\TransaksiPenugasan::jalankan(function () use ($id, $target) {
             $petugas = $this->kunciPetugas($id);
+            if ($target === (bool) $petugas->is_active) {
+                return [
+                    'success' => true,
+                    'message' => 'Status petugas sudah sesuai.',
+                    'status' => $target ? 'aktif' : 'nonaktif',
+                ];
+            }
+
             if ($petugas->is_active) {
                 $query = $this->belumSelesai($petugas->penugasanPetugas()->getQuery());
                 $query->with('laporan');
@@ -372,83 +380,70 @@ class PetugasService
         }
 
         return DB::transaction(function () use ($disposisi, $petugasId, $catatanPerbaikan, $fotoBukti, $targetStatus) {
-            $path = null;
-            if ($fotoBukti) {
-                // FR-20.3, FR-20.4, FR-20.5: Simpan foto dengan nama unik di local asset storage
-                $path = FileUploadService::storePublicFile($fotoBukti, 'laporan/sesudah');
-            }
-
-            // FR-20.5 & Bagian 6 PRD: Simpan / perbarui pada tabel hasil_perbaikan
-            $hasilData = [
-                'petugas_id' => $petugasId,
-            ];
-
-            if ($catatanPerbaikan !== null) {
-                $hasilData['catatan_perbaikan'] = $catatanPerbaikan;
-            }
-
-            if ($path !== null) {
-                $hasilData['foto_bukti_sesudah'] = $path;
-            }
+            $perubahan = $this->dataProgres($catatanPerbaikan, $fotoBukti);
+            $berubah = $disposisi->status_penugasan !== $targetStatus;
 
             HasilPerbaikan::updateOrCreate(
                 ['disposisi_id' => $disposisi->id],
-                $hasilData
+                ['petugas_id' => $petugasId] + $perubahan
             );
 
-            $oldStatus = $disposisi->status_penugasan;
-            $statusChanged = $oldStatus !== $targetStatus;
-
-            $disposisiUpdate = [
-                'status_penugasan' => $targetStatus,
-            ];
-            if ($catatanPerbaikan !== null) {
-                $disposisiUpdate['catatan_perbaikan'] = $catatanPerbaikan;
-            }
-            if ($path !== null) {
-                $disposisiUpdate['foto_bukti_sesudah'] = $path;
-            }
-            $disposisi->update($disposisiUpdate);
-
-            // FR-20.7: Status laporan kerusakan utama otomatis tersinkronisasi menjadi 'diproses' saat penugasan dalam pengerjaan
-            $laporanUpdate = [];
-            if ($targetStatus === 'sedang_dikerjakan') {
-                $laporanUpdate['status'] = 'diproses';
-            }
-            if ($catatanPerbaikan !== null) {
-                $laporanUpdate['catatan_perbaikan'] = $catatanPerbaikan;
-            }
-            if ($path !== null) {
-                $laporanUpdate['foto_bukti_sesudah'] = $path;
-            }
-            if (! empty($laporanUpdate)) {
-                $disposisi->laporan->update($laporanUpdate);
-            }
-
-            $petugas = User::find($petugasId);
-            $namaPetugas = $petugas ? $petugas->name : 'Petugas Lapangan';
-
-            // FR-20.6: Setiap perubahan status tercatat secara otomatis pada log riwayat status
-            $keteranganLog = "Progres penanganan diperbarui oleh {$namaPetugas}.";
-            if ($statusChanged) {
-                $keteranganLog = "Status penugasan diubah menjadi [{$targetStatus}] oleh {$namaPetugas}.";
-            }
-            if ($catatanPerbaikan) {
-                $keteranganLog .= " Catatan: {$catatanPerbaikan}";
-            }
-            if ($path) {
-                $keteranganLog .= " (Foto bukti hasil perbaikan diunggah)";
-            }
+            $disposisi->update(['status_penugasan' => $targetStatus] + $perubahan);
+            $this->sinkronkanLaporan($disposisi, $targetStatus, $perubahan);
 
             RiwayatStatus::create([
                 'laporan_id' => $disposisi->laporan_id,
                 'user_id' => $petugasId,
                 'status' => 'diproses',
-                'keterangan' => $keteranganLog,
+                'keterangan' => $this->keteranganProgres($petugasId, $berubah ? $targetStatus : null, $perubahan),
             ]);
 
             return $disposisi->fresh(['hasilPerbaikan', 'laporan.riwayatStatus.user']);
         });
+    }
+
+    private function dataProgres(?string $catatan, ?UploadedFile $foto): array
+    {
+        $data = [];
+        if ($catatan !== null) {
+            $data['catatan_perbaikan'] = $catatan;
+        }
+        if ($foto !== null) {
+            $path = FileUploadService::storePublicFile($foto, 'laporan/sesudah');
+            if ($path !== null) {
+                $data['foto_bukti_sesudah'] = $path;
+            }
+        }
+
+        return $data;
+    }
+
+    private function sinkronkanLaporan(DisposisiPenugasan $disposisi, string $status, array $data): void
+    {
+        if ($status === 'sedang_dikerjakan') {
+            $data['status'] = 'diproses';
+        }
+        if ($data !== []) {
+            $disposisi->laporan->update($data);
+        }
+    }
+
+    private function keteranganProgres(int $petugasId, ?string $statusBaru, array $data): string
+    {
+        $petugas = User::find($petugasId);
+        $nama = $petugas ? $petugas->name : 'Petugas Lapangan';
+        $pesan = $statusBaru === null
+            ? "Progres penanganan diperbarui oleh {$nama}."
+            : "Status penugasan diubah menjadi [{$statusBaru}] oleh {$nama}.";
+
+        if (!empty($data['catatan_perbaikan'])) {
+            $pesan .= ' Catatan: '.$data['catatan_perbaikan'];
+        }
+        if (!empty($data['foto_bukti_sesudah'])) {
+            $pesan .= ' (Foto bukti hasil perbaikan diunggah)';
+        }
+
+        return $pesan;
     }
 
     /**

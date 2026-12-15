@@ -76,6 +76,7 @@
                             <form method="POST" action="{{ route('admin.petugas.toggle-status', $petugas->id) }}" class="flex items-center justify-end gap-3">
                                 @csrf
                                 @method('PATCH')
+                                <input type="hidden" name="is_active" value="{{ $petugas->is_active ? 0 : 1 }}">
                                 <button
                                     type="button"
                                     @click="openModal = false"

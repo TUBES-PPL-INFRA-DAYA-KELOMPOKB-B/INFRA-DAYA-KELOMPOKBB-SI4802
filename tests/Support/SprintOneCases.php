@@ -244,16 +244,19 @@ trait SprintOneCases
             $this->markTestSkipped('Driver belum didukung untuk dua proses: '.$driver);
         }
         $worker = <<<'CODE'
+fwrite(STDERR, "Worker memulai Laravel.\n");
 require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
 $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+fwrite(STDERR, "Worker memeriksa data uji.\n");
 [, $job, $report, $admin, $staff, $ticket, $tag] = $argv;
 if (!\App\Models\LaporanKerusakan::whereKey($report)->where('nomor_tiket',$ticket)->exists()
     || !\App\Models\User::whereKey($staff)->where('name','like','%'.$tag.'%')->exists()
     || !\App\Models\User::whereKey($admin)->where('name','like','%'.$tag.'%')->exists()) {
     throw new RuntimeException('Database worker tidak sama dengan Dusk.');
 }
-echo "READY\n";
+fwrite(STDOUT, "READY\n");
+fflush(STDOUT);
 if (trim(fgets(STDIN)) !== 'GO') exit(2);
 try {
     $ok = $job === 'toggle'
@@ -278,14 +281,12 @@ CODE;
                 $jobs[] = $job;
                 $streams[] = $stream;
             }
-            foreach ($jobs as $job) {
-                $this->assertTrue($job->waitUntil(fn ($type,$output) => str_contains($output,'READY')), $job->getErrorOutput());
-            }
+            $this->waitForRaceWorkers($jobs, true);
             foreach ($streams as $stream) {
                 $stream->write("GO\n");
                 $stream->close();
             }
-            foreach ($jobs as $job) { $job->isRunning(); }
+            $this->waitForRaceWorkers($jobs, false);
             $results = [];
             foreach ($jobs as $job) {
                 $this->assertSame(0,$job->wait(),$job->getErrorOutput());
@@ -299,5 +300,49 @@ CODE;
         } finally {
             foreach ($jobs as $job) { if ($job->isRunning()) $job->stop(); }
         }
+    }
+
+    /** @param list<Process> $jobs */
+    private function waitForRaceWorkers(array $jobs, bool $waitingForReady): void
+    {
+        $phase = $waitingForReady ? 'menunggu READY' : 'menunggu hasil setelah GO';
+
+        do {
+            $pending = false;
+
+            foreach ($jobs as $index => $job) {
+                $running = $job->isRunning();
+                if (!$waitingForReady && !$running) {
+                    continue;
+                }
+
+                // start() bisa sudah membaca READY. Periksa seluruh stdout.
+                if ($waitingForReady && $running && preg_match('/^READY$/m', $job->getOutput())) {
+                    continue;
+                }
+
+                if (!$running) {
+                    $this->fail(sprintf(
+                        "Worker %d berhenti saat %s.\n%s%s",
+                        $index + 1, $phase, $job->getOutput(), $job->getErrorOutput()
+                    ));
+                }
+
+                try {
+                    $job->checkTimeout();
+                } catch (\Symfony\Component\Process\Exception\ProcessTimedOutException $error) {
+                    throw new \RuntimeException(sprintf(
+                        "Worker %d timeout saat %s.\n%s%s",
+                        $index + 1, $phase, $job->getOutput(), $job->getErrorOutput()
+                    ), 0, $error);
+                }
+
+                $pending = true;
+            }
+
+            if ($pending) {
+                usleep(20_000);
+            }
+        } while ($pending);
     }
 }

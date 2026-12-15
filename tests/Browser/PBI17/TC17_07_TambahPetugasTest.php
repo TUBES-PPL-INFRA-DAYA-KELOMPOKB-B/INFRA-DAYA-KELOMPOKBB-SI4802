@@ -3,6 +3,7 @@
 namespace Tests\Browser\PBI17;
 
 use App\Models\User;
+use Illuminate\Support\Facades\Hash;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
 use Tests\PreservedDatabaseMigrations;

@@ -7,6 +7,14 @@ use Illuminate\Validation\Rule;
 
 class UpdatePetugasRequest extends FormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        $phone = $this->input('phone');
+        if (is_string($phone)) {
+            $this->merge(['phone' => str_replace([' ', '-'], '', $phone)]);
+        }
+    }
+
     /**
      * Determine if the user is authorized to make this request.
      * Hanya admin DSDABM yang terautentikasi dan aktif (AC17-01).
@@ -46,8 +54,7 @@ class UpdatePetugasRequest extends FormRequest
             'phone' => [
                 'required',
                 'string',
-                'max:20',
-                'regex:/^\+?[0-9]{8,20}$/',
+                'regex:/\A\+?[0-9]{8,15}\z/',
             ],
         ];
     }
@@ -65,8 +72,7 @@ class UpdatePetugasRequest extends FormRequest
             'email.email' => 'Format alamat email tidak valid.',
             'email.unique' => 'Alamat email sudah terdaftar untuk pengguna lain.',
             'phone.required' => 'Nomor telepon petugas wajib diisi.',
-            'phone.regex' => 'Format nomor telepon tidak valid. Gunakan format angka dengan awalan 0 atau + (8-20 digit).',
-            'phone.max' => 'Nomor telepon maksimal 20 karakter.',
+            'phone.regex' => 'Format nomor telepon tidak valid. Gunakan 8–15 digit dengan tanda + opsional di awal.',
         ];
     }
 }

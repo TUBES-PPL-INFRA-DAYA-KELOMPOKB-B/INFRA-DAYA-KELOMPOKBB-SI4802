@@ -131,13 +131,7 @@ class RekapController extends Controller
      */
     public function ekspor(Request $request): Response|JsonResponse
     {
-        $validation = $this->rekapService->validateExportParameters(
-            $request->query('tanggal_mulai'),
-            $request->query('tanggal_akhir'),
-            $request->query('kategori_id'),
-            $request->query('kecamatan_id'),
-            $request->query('format')
-        );
+        $validation = $this->rekapService->validateExportParameters($request->query());
 
         if (! $validation['valid']) {
             return $this->support->validationErrorJson($validation['errors']);

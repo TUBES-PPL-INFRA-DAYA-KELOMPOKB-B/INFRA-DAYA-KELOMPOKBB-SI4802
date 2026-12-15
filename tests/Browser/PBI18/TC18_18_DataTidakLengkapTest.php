@@ -2,6 +2,8 @@
 
 namespace Tests\Browser\PBI18;
 
+use App\Models\LaporanKerusakan;
+use Illuminate\Database\Eloquent\Model;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
 use Tests\PreservedDatabaseMigrations;
@@ -33,9 +35,22 @@ class TC18_18_DataTidakLengkapTest extends DuskTestCase
             $list = $url.'?search='.$this->tag;
             $detail = $url.'/'.$d->id;
             $b->visit($list)->assertSee($no);
-            $l->update(['latitude'=>null]);
-            foreach (['','/pdf'] as $suffix) {
-                $this->actingAs($this->admin)->get($detail.$suffix)->assertRedirect(route('admin.surat-tugas.index'))->assertSessionHas('error',fn ($msg) => str_contains($msg,'Koordinat'));
+            // Simulasikan koordinat hilang saat model dibaca. Kolom SQL tetap NOT NULL.
+            $dispatcher = Model::getEventDispatcher();
+            Model::setEventDispatcher(clone $dispatcher);
+            try {
+                LaporanKerusakan::retrieved(static function (LaporanKerusakan $row) use ($l) {
+                    if ($row->is($l)) {
+                        $row->latitude = null;
+                    }
+                });
+                foreach (['', '/pdf', '/cetak'] as $suffix) {
+                    $this->actingAs($this->admin)->get($detail.$suffix)
+                        ->assertRedirect(route('admin.surat-tugas.index'))
+                        ->assertSessionHas('error', fn ($msg) => str_contains($msg, 'Koordinat'));
+                }
+            } finally {
+                Model::setEventDispatcher($dispatcher);
             }
         };
     }

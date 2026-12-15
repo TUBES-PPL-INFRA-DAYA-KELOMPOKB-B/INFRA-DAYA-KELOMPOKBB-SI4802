@@ -93,7 +93,9 @@ class PetugasController extends Controller
      */
     public function toggleStatus(Request $request, int $id): RedirectResponse
     {
-        $result = $this->petugasService->toggleStatus($id);
+        $data = $request->validate(['is_active' => ['sometimes', 'required', 'boolean']]);
+        $target = isset($data['is_active']) ? (bool) $data['is_active'] : null;
+        $result = $this->petugasService->toggleStatus($id, $target);
 
         if (! $result['success']) {
             $blockingTasks = $result['blocking_tasks'];
