@@ -151,25 +151,20 @@ class RekapKategoriController extends Controller
         // 1. Validasi kategori rincian (ID master atau penanda khusus tidak-tersedia) (AC39-24, TC39-21)
         $resolvedCategory = $this->rekapKategoriService->resolveCategoryParameter($kategori);
         if (! $resolvedCategory['valid']) {
-            if ($request->expectsJson()) {
-                return response()->json(['message' => 'Kategori tidak ditemukan.'], 404);
-            }
-
-            return response()->view('admin.rekap-kategori.show', [
-                'kategoriMeta' => null,
-                'notFound' => true,
-                'loadFailed' => false,
-                'validationErrors' => [],
-                'activePeriod' => null,
-                'activePeriodLabel' => null,
-                'stats' => null,
-                'laporanList' => null,
-                'updatedAtWib' => null,
-                'isPimpinan' => $isPimpinan,
-                'detailShowRouteName' => $detailShowRouteName,
-                'backToSummaryUrl' => $backToSummaryUrl,
-                'retryUrl' => $request->fullUrl(),
-            ], 404);
+            return $this->renderShowError(
+                $request,
+                [
+                    'kategoriMeta' => null,
+                    'notFound' => true,
+                    'loadFailed' => false,
+                    'validationErrors' => [],
+                    'isPimpinan' => $isPimpinan,
+                    'detailShowRouteName' => $detailShowRouteName,
+                    'backToSummaryUrl' => $backToSummaryUrl,
+                ],
+                'Kategori tidak ditemukan.',
+                404
+            );
         }
 
         // 2. Validasi periode & parameter halaman (AC39-18, TC39-33)
@@ -185,21 +180,20 @@ class RekapKategoriController extends Controller
                 return $this->support->validationErrorJson($validationErrors);
             }
 
-            return response()->view('admin.rekap-kategori.show', [
-                'kategoriMeta' => $resolvedCategory,
-                'notFound' => false,
-                'loadFailed' => false,
-                'validationErrors' => $validationErrors,
-                'activePeriod' => null,
-                'activePeriodLabel' => null,
-                'stats' => null,
-                'laporanList' => null,
-                'updatedAtWib' => null,
-                'isPimpinan' => $isPimpinan,
-                'detailShowRouteName' => $detailShowRouteName,
-                'backToSummaryUrl' => route($indexRouteName),
-                'retryUrl' => $request->fullUrl(),
-            ], 422);
+            return $this->renderShowError(
+                $request,
+                [
+                    'kategoriMeta' => $resolvedCategory,
+                    'notFound' => false,
+                    'loadFailed' => false,
+                    'validationErrors' => $validationErrors,
+                    'isPimpinan' => $isPimpinan,
+                    'detailShowRouteName' => $detailShowRouteName,
+                    'backToSummaryUrl' => route($indexRouteName),
+                ],
+                'Parameter tidak valid.',
+                422
+            );
         }
 
         $activePeriod = [
@@ -221,25 +215,20 @@ class RekapKategoriController extends Controller
                 'error' => $e->getMessage(),
             ]);
 
-            if ($request->expectsJson()) {
-                return response()->json(['message' => 'Gagal memuat rincian laporan kategori. Silakan coba lagi.'], 500);
-            }
-
-            return response()->view('admin.rekap-kategori.show', [
-                'kategoriMeta' => $resolvedCategory,
-                'notFound' => false,
-                'loadFailed' => true,
-                'validationErrors' => [],
-                'activePeriod' => null,
-                'activePeriodLabel' => null,
-                'stats' => null,
-                'laporanList' => null,
-                'updatedAtWib' => null,
-                'isPimpinan' => $isPimpinan,
-                'detailShowRouteName' => $detailShowRouteName,
-                'backToSummaryUrl' => $backToSummaryUrl,
-                'retryUrl' => $request->fullUrl(),
-            ], 500);
+            return $this->renderShowError(
+                $request,
+                [
+                    'kategoriMeta' => $resolvedCategory,
+                    'notFound' => false,
+                    'loadFailed' => true,
+                    'validationErrors' => [],
+                    'isPimpinan' => $isPimpinan,
+                    'detailShowRouteName' => $detailShowRouteName,
+                    'backToSummaryUrl' => $backToSummaryUrl,
+                ],
+                'Gagal memuat rincian laporan kategori. Silakan coba lagi.',
+                500
+            );
         }
 
         if ($detailData['redirect_to_page'] !== null) {
@@ -391,5 +380,25 @@ class RekapKategoriController extends Controller
                 'period_has_no_reports' => $summaryData['period_has_no_reports'],
             ],
         ]);
+    }
+
+    protected function renderShowError(
+        Request $request,
+        array $overrides,
+        string $jsonMessage,
+        int $status
+    ): JsonResponse|Response {
+        if ($request->expectsJson()) {
+            return response()->json(['message' => $jsonMessage], $status);
+        }
+
+        return response()->view('admin.rekap-kategori.show', array_merge([
+            'activePeriod' => null,
+            'activePeriodLabel' => null,
+            'stats' => null,
+            'laporanList' => null,
+            'updatedAtWib' => null,
+            'retryUrl' => $request->fullUrl(),
+        ], $overrides), $status);
     }
 }

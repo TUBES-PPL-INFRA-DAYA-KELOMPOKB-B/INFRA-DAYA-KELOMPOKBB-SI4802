@@ -54,7 +54,7 @@ class UserService
                 'user_created',
                 $user->id,
                 null,
-                $user->auditSnapshot()
+                $this->auditSnapshot($user)
             );
 
             return $user;
@@ -65,7 +65,7 @@ class UserService
     {
         return DB::transaction(function () use ($id, $data, $avatarFile) {
             $user = User::findOrFail($id);
-            $oldData = $user->auditSnapshot();
+            $oldData = $this->auditSnapshot($user);
 
             $this->validateUserUpdateRules($user, $data);
 
@@ -74,7 +74,7 @@ class UserService
 
             $user->update($payload);
 
-            $this->recordUpdateLogs($user, $oldData, $user->auditSnapshot(), $passwordChanged);
+            $this->recordUpdateLogs($user, $oldData, $this->auditSnapshot($user), $passwordChanged);
 
             return $user;
         });
@@ -88,7 +88,7 @@ class UserService
     {
         return DB::transaction(function () use ($id, $newRole) {
             $user = User::findOrFail($id);
-            $user->ensureCanChangeRole($newRole, auth()->id());
+            $this->ensureCanChangeRole($user, $newRole, auth()->id());
 
             $oldRole = $user->role;
             $user->update(['role' => $newRole]);
@@ -112,12 +112,13 @@ class UserService
     {
         return DB::transaction(function () use ($id, $reason) {
             $user = User::findOrFail($id);
-            $user->ensureCanDeactivate(
+            $this->ensureCanDeactivate(
+                $user,
                 auth()->id(),
                 'Anda tidak dapat menonaktifkan akun Anda sendiri saat sedang masuk.'
             );
 
-            $oldStatus = $user->toggleActivation();
+            $oldStatus = $this->toggleActivation($user);
             $newStatus = ! $oldStatus;
 
             // [PBI-06 / AC 6.2] Catat aktivitas aktivasi atau nonaktivasi ke log audit
@@ -142,9 +143,9 @@ class UserService
     {
         return DB::transaction(function () use ($id) {
             $user = User::findOrFail($id);
-            $user->ensureDeletable();
+            $this->ensureDeletable($user);
 
-            $userData = $user->deletionSnapshot();
+            $userData = ['id' => $user->id, ...$user->only(['name', 'email', 'role'])];
             $this->deleteAvatarIfPresent($user);
 
             // [PBI-06 / AC 6.3] Catat log penghapusan sebelum record user dihapus (FK ON DELETE SET NULL)
@@ -159,11 +160,59 @@ class UserService
         $actorId = auth()->id();
 
         if (isset($data['role'])) {
-            $user->ensureCanChangeRole($data['role'], $actorId);
+            $this->ensureCanChangeRole($user, $data['role'], $actorId);
         }
 
         if (isset($data['is_active']) && ! (bool) $data['is_active']) {
-            $user->ensureCanDeactivate($actorId, 'Anda tidak dapat menonaktifkan akun Anda sendiri.');
+            $this->ensureCanDeactivate($user, $actorId, 'Anda tidak dapat menonaktifkan akun Anda sendiri.');
+        }
+    }
+
+    protected function auditSnapshot(User $user): array
+    {
+        return $user->only(['name', 'email', 'phone', 'role', 'is_active']);
+    }
+
+    protected function ensureCanChangeRole(User $user, string $newRole, ?int $actorId): void
+    {
+        if ($newRole === $user->role) {
+            return;
+        }
+
+        if ($actorId === $user->id) {
+            throw new \DomainException('Anda tidak dapat mengubah role akun Anda sendiri.');
+        }
+
+        if ($user->isLastActiveAdmin() && $newRole !== 'admin') {
+            throw new \DomainException('Tidak dapat menurunkan role Admin aktif terakhir. Sistem harus memiliki setidaknya satu Admin yang aktif.');
+        }
+    }
+
+    protected function ensureCanDeactivate(User $user, ?int $actorId, string $selfMessage): void
+    {
+        if ($actorId === $user->id) {
+            throw new \DomainException($selfMessage);
+        }
+
+        if ($user->is_active && $user->isLastActiveAdmin()) {
+            throw new \DomainException('Tidak dapat menonaktifkan Admin aktif terakhir. Sistem harus memiliki setidaknya satu Admin yang aktif.');
+        }
+    }
+
+    protected function toggleActivation(User $user): bool
+    {
+        $oldStatus = $user->is_active;
+        $user->is_active = ! $oldStatus;
+        $user->deactivated_at = $user->is_active ? null : now();
+        $user->save();
+
+        return $oldStatus;
+    }
+
+    protected function ensureDeletable(User $user): void
+    {
+        if ($user->hasRelatedData()) {
+            throw new \DomainException('Pengguna tidak dapat dihapus karena memiliki riwayat transaksi laporan atau penugasan terkait dan hanya dapat dinonaktifkan.');
         }
     }
 

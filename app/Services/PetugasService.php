@@ -365,101 +365,90 @@ class PetugasService
     ): DisposisiPenugasan {
         $disposisi = $this->getTugasDetail($disposisiId, $petugasId);
 
-        // FR-20.8: Petugas hanya dapat memperbarui progres dan mengunggah foto untuk tugas yang ditugaskan kepada dirinya dan belum ditutup/selesai.
         if ($disposisi->isSelesai()) {
             throw new HttpException(422, 'Tugas ini sudah selesai dan tidak dapat diperbarui lagi.');
         }
 
-        // Tentukan status penugasan baru jika diberikan atau transisi otomatis (FR-20.1)
-        $targetStatus = $statusPenugasan ?: $disposisi->status_penugasan;
-
-        // Jika saat ini 'ditugaskan' atau 'diterima', dan petugas memperbarui progres, maka otomatis beralih ke 'sedang_dikerjakan'
-        if (in_array($disposisi->status_penugasan, ['ditugaskan', 'diterima'], true) && ! $statusPenugasan) {
-            $targetStatus = 'sedang_dikerjakan';
-        }
-
-        if ($targetStatus === 'dalam_pengerjaan') {
-            $targetStatus = 'sedang_dikerjakan';
-        }
+        $targetStatus = $this->resolveTargetProgresStatus($disposisi, $statusPenugasan);
 
         return DB::transaction(function () use ($disposisi, $petugasId, $catatanPerbaikan, $fotoBukti, $targetStatus) {
-            $path = null;
-            if ($fotoBukti) {
-                // FR-20.3, FR-20.4, FR-20.5: Simpan foto dengan nama unik di local asset storage
-                $path = FileUploadService::storePublicFile($fotoBukti, 'laporan/sesudah');
-            }
+            $path = $fotoBukti ? FileUploadService::storePublicFile($fotoBukti, 'laporan/sesudah') : null;
+            $statusChanged = $disposisi->status_penugasan !== $targetStatus;
 
-            // FR-20.5 & Bagian 6 PRD: Simpan / perbarui pada tabel hasil_perbaikan
-            $hasilData = [
-                'petugas_id' => $petugasId,
-            ];
-
-            if ($catatanPerbaikan !== null) {
-                $hasilData['catatan_perbaikan'] = $catatanPerbaikan;
-            }
-
-            if ($path !== null) {
-                $hasilData['foto_bukti_sesudah'] = $path;
-            }
-
-            HasilPerbaikan::updateOrCreate(
-                ['disposisi_id' => $disposisi->id],
-                $hasilData
-            );
-
-            $oldStatus = $disposisi->status_penugasan;
-            $statusChanged = $oldStatus !== $targetStatus;
-
-            $disposisiUpdate = [
-                'status_penugasan' => $targetStatus,
-            ];
-            if ($catatanPerbaikan !== null) {
-                $disposisiUpdate['catatan_perbaikan'] = $catatanPerbaikan;
-            }
-            if ($path !== null) {
-                $disposisiUpdate['foto_bukti_sesudah'] = $path;
-            }
-            $disposisi->update($disposisiUpdate);
-
-            // FR-20.7: Status laporan kerusakan utama otomatis tersinkronisasi menjadi 'diproses' saat penugasan dalam pengerjaan
-            $laporanUpdate = [];
-            if ($targetStatus === 'sedang_dikerjakan') {
-                $laporanUpdate['status'] = 'diproses';
-            }
-            if ($catatanPerbaikan !== null) {
-                $laporanUpdate['catatan_perbaikan'] = $catatanPerbaikan;
-            }
-            if ($path !== null) {
-                $laporanUpdate['foto_bukti_sesudah'] = $path;
-            }
-            if (! empty($laporanUpdate)) {
-                $disposisi->laporan->update($laporanUpdate);
-            }
-
-            $petugas = User::find($petugasId);
-            $namaPetugas = $petugas ? $petugas->name : 'Petugas Lapangan';
-
-            // FR-20.6: Setiap perubahan status tercatat secara otomatis pada log riwayat status
-            $keteranganLog = "Progres penanganan diperbarui oleh {$namaPetugas}.";
-            if ($statusChanged) {
-                $keteranganLog = "Status penugasan diubah menjadi [{$targetStatus}] oleh {$namaPetugas}.";
-            }
-            if ($catatanPerbaikan) {
-                $keteranganLog .= " Catatan: {$catatanPerbaikan}";
-            }
-            if ($path) {
-                $keteranganLog .= " (Foto bukti hasil perbaikan diunggah)";
-            }
-
-            RiwayatStatus::create([
-                'laporan_id' => $disposisi->laporan_id,
-                'user_id' => $petugasId,
-                'status' => 'diproses',
-                'keterangan' => $keteranganLog,
-            ]);
+            $this->syncProgresModels($disposisi, $petugasId, $catatanPerbaikan, $path, $targetStatus);
+            $this->recordProgresHistory($disposisi, $petugasId, $statusChanged, $targetStatus, $catatanPerbaikan, $path);
 
             return $disposisi->fresh(['hasilPerbaikan', 'laporan.riwayatStatus.user']);
         });
+    }
+
+    protected function resolveTargetProgresStatus(DisposisiPenugasan $disposisi, ?string $statusPenugasan): string
+    {
+        $targetStatus = $statusPenugasan ?: $disposisi->status_penugasan;
+
+        if (in_array($disposisi->status_penugasan, ['ditugaskan', 'diterima'], true) && ! $statusPenugasan) {
+            return 'sedang_dikerjakan';
+        }
+
+        return $targetStatus === 'dalam_pengerjaan' ? 'sedang_dikerjakan' : $targetStatus;
+    }
+
+    protected function syncProgresModels(
+        DisposisiPenugasan $disposisi,
+        int $petugasId,
+        ?string $catatanPerbaikan,
+        ?string $path,
+        string $targetStatus
+    ): void {
+        $sharedFields = array_filter([
+            'catatan_perbaikan' => $catatanPerbaikan,
+            'foto_bukti_sesudah' => $path,
+        ], static fn ($value) => $value !== null);
+
+        HasilPerbaikan::updateOrCreate(
+            ['disposisi_id' => $disposisi->id],
+            ['petugas_id' => $petugasId, ...$sharedFields]
+        );
+
+        $disposisi->update(['status_penugasan' => $targetStatus, ...$sharedFields]);
+
+        $laporanUpdate = $targetStatus === 'sedang_dikerjakan'
+            ? ['status' => 'diproses', ...$sharedFields]
+            : $sharedFields;
+
+        if ($laporanUpdate !== []) {
+            $disposisi->laporan->update($laporanUpdate);
+        }
+    }
+
+    protected function recordProgresHistory(
+        DisposisiPenugasan $disposisi,
+        int $petugasId,
+        bool $statusChanged,
+        string $targetStatus,
+        ?string $catatanPerbaikan,
+        ?string $path
+    ): void {
+        $petugas = User::find($petugasId);
+        $namaPetugas = $petugas ? $petugas->name : 'Petugas Lapangan';
+
+        $keteranganLog = $statusChanged
+            ? "Status penugasan diubah menjadi [{$targetStatus}] oleh {$namaPetugas}."
+            : "Progres penanganan diperbarui oleh {$namaPetugas}.";
+
+        if ($catatanPerbaikan) {
+            $keteranganLog .= " Catatan: {$catatanPerbaikan}";
+        }
+        if ($path) {
+            $keteranganLog .= ' (Foto bukti hasil perbaikan diunggah)';
+        }
+
+        RiwayatStatus::create([
+            'laporan_id' => $disposisi->laporan_id,
+            'user_id' => $petugasId,
+            'status' => 'diproses',
+            'keterangan' => $keteranganLog,
+        ]);
     }
 
     /**
@@ -479,9 +468,11 @@ class PetugasService
             throw new HttpException(422, 'Tugas ini sudah selesai atau tidak dapat diselesaikan kembali.');
         }
 
-        $path = $fotoSesudah
-            ? FileUploadService::storePublicFile($fotoSesudah, 'laporan/sesudah')
-            : ($disposisi->foto_bukti_sesudah ?: $disposisi->hasilPerbaikan?->foto_bukti_sesudah);
+        if ($fotoSesudah) {
+            $path = FileUploadService::storePublicFile($fotoSesudah, 'laporan/sesudah');
+        } else {
+            $path = $disposisi->foto_bukti_sesudah ?: $disposisi->hasilPerbaikan?->foto_bukti_sesudah;
+        }
 
         return DB::transaction(function () use ($disposisi, $petugasId, $path, $catatanPerbaikan) {
             $now = now();

@@ -217,10 +217,12 @@ class RekapController extends Controller
             $activeFilter,
             $rekapData,
             $filterOptions,
-            activePeriodOverride: $previousPeriod,
-            formFiltersOverride: $formFilters,
-            validationErrors: $context->validationErrors,
-            loadFailed: $loadFailed
+            [
+                'activePeriodOverride' => $previousPeriod,
+                'formFiltersOverride' => $formFilters,
+                'validationErrors' => $context->validationErrors,
+                'loadFailed' => $loadFailed,
+            ]
         );
 
         return response()->view('admin.rekap.index', $viewData, 422);
@@ -329,12 +331,12 @@ class RekapController extends Controller
             $request,
             $routeContext,
             $activeFilter,
-            rekapData: null,
-            filterOptions: ['kecamatanList' => collect(), 'kategoriList' => collect()],
-            activePeriodOverride: null,
-            formFiltersOverride: $activeFilter->toFiltersArray(),
-            validationErrors: [],
-            loadFailed: true
+            null,
+            ['kecamatanList' => collect(), 'kategoriList' => collect()],
+            [
+                'formFiltersOverride' => $activeFilter->toFiltersArray(),
+                'loadFailed' => true,
+            ]
         );
 
         return response()->view('admin.rekap.index', $viewData, 500);
@@ -366,9 +368,7 @@ class RekapController extends Controller
     /**
      * @param  array<string, mixed>|null  $rekapData
      * @param  array<string, mixed>  $filterOptions
-     * @param  array{tanggal_mulai: string, tanggal_akhir: string}|null  $activePeriodOverride
-     * @param  array<string, mixed>|null  $formFiltersOverride
-     * @param  array<string, string>  $validationErrors
+     * @param  array<string, mixed>  $state
      * @return array<string, mixed>
      */
     protected function buildIndexViewData(
@@ -377,11 +377,13 @@ class RekapController extends Controller
         RekapFilterInput $activeFilter,
         ?array $rekapData,
         array $filterOptions,
-        ?array $activePeriodOverride = null,
-        ?array $formFiltersOverride = null,
-        array $validationErrors = [],
-        bool $loadFailed = false,
+        array $state = [],
     ): array {
+        $activePeriodOverride = $state['activePeriodOverride'] ?? null;
+        $formFiltersOverride = $state['formFiltersOverride'] ?? null;
+        $validationErrors = $state['validationErrors'] ?? [];
+        $loadFailed = (bool) ($state['loadFailed'] ?? false);
+
         $activePeriod = $rekapData !== null
             ? ($activePeriodOverride ?? ['tanggal_mulai' => (string) $activeFilter->tanggalMulai, 'tanggal_akhir' => (string) $activeFilter->tanggalAkhir])
             : null;

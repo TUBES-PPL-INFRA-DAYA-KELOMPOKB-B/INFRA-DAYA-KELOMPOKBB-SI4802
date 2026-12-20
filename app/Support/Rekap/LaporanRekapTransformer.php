@@ -13,6 +13,8 @@ use Carbon\CarbonInterface;
  */
 class LaporanRekapTransformer
 {
+    private const UNAVAILABLE_REGION = 'Data wilayah tidak tersedia';
+
     public function toIndexRow(LaporanKerusakan $item): array
     {
         $kelurahan = $item->kelurahan;
@@ -61,8 +63,8 @@ class LaporanRekapTransformer
             'status' => $laporan->status,
             'prioritas' => $laporan->prioritas,
             'kategori' => $laporan->kategori?->nama_kategori ?? 'Data kategori tidak tersedia',
-            'kelurahan' => $kelurahan?->nama_kelurahan ?? 'Data wilayah tidak tersedia',
-            'kecamatan' => $kecamatan?->nama_kecamatan ?? 'Data wilayah tidak tersedia',
+            'kelurahan' => $kelurahan?->nama_kelurahan ?? self::UNAVAILABLE_REGION,
+            'kecamatan' => $kecamatan?->nama_kecamatan ?? self::UNAVAILABLE_REGION,
             'latitude' => $laporan->latitude,
             'longitude' => $laporan->longitude,
             'alasan_penolakan' => $laporan->alasan_penolakan,
@@ -105,7 +107,7 @@ class LaporanRekapTransformer
             return "Kel. {$namaKelurahan} (Data wilayah tidak tersedia)";
         }
 
-        return 'Data wilayah tidak tersedia';
+        return self::UNAVAILABLE_REGION;
     }
 
     public function formatWibIso(?CarbonInterface $dateTime): ?string

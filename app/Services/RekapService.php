@@ -211,13 +211,14 @@ class RekapService
         $end = CarbonImmutable::createFromFormat('Y-m-d', $tanggalAkhir, self::WIB_TIMEZONE)->locale('id');
 
         if ($tanggalMulai === $tanggalAkhir) {
-            return $start->translatedFormat('j F Y').' (WIB)';
-        }
-        if ($start->year === $end->year && $start->month === $end->month) {
-            return $start->translatedFormat('j').'–'.$end->translatedFormat('j F Y').' (WIB)';
+            $range = $start->translatedFormat('j F Y');
+        } elseif ($start->year === $end->year && $start->month === $end->month) {
+            $range = $start->translatedFormat('j').'–'.$end->translatedFormat('j F Y');
+        } else {
+            $range = $start->translatedFormat('j F Y').' – '.$end->translatedFormat('j F Y');
         }
 
-        return $start->translatedFormat('j F Y').' – '.$end->translatedFormat('j F Y').' (WIB)';
+        return "{$range} (WIB)";
     }
 
     /**

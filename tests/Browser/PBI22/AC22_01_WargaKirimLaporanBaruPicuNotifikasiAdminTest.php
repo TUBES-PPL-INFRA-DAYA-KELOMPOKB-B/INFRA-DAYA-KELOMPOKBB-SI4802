@@ -11,7 +11,7 @@ use App\Models\User;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
 
-class AC22_01_WargaKirimLaporanBaruPicuNotifikasiAdminTest extends DuskTestCase
+class   extends DuskTestCase
 {
 
     // AC22-01: Warga kirim laporan baru memicu notifikasi untuk Admin
