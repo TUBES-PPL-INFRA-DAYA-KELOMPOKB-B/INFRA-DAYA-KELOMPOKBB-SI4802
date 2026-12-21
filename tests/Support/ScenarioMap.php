@@ -9,6 +9,16 @@ namespace Tests\Support;
 class ScenarioMap
 {
     private const MAP = [
+        // PBI-22: Marker dan Filter Peta
+        'TC22_01' => 'TS22-01 [Normal] Pengguna membuka peta, melihat marker berwarna sesuai status, dan membuka popup detail laporan',
+        'TC22_02' => 'TS22-01 [Normal] Pengguna membuka peta, melihat marker berwarna sesuai status, dan membuka popup detail laporan',
+        'TC22_03' => 'TS22-02 [Normal] Pengguna menyaring marker dengan filter tunggal maupun kombinasi, lalu mereset filter',
+        'TC22_04' => 'TS22-02 [Normal] Pengguna menyaring marker dengan filter tunggal maupun kombinasi, lalu mereset filter',
+        'TC22_05' => 'TS22-02 [Normal] Pengguna menyaring marker dengan filter tunggal maupun kombinasi, lalu mereset filter',
+        'TC22_06' => 'TS22-03 [Exception] Filter tanpa hasil, parameter tidak valid, dan pembatasan data yang boleh tampil di peta',
+        'TC22_07' => 'TS22-03 [Exception] Filter tanpa hasil, parameter tidak valid, dan pembatasan data yang boleh tampil di peta',
+        'TC22_08' => 'TS22-03 [Exception] Filter tanpa hasil, parameter tidak valid, dan pembatasan data yang boleh tampil di peta',
+
         // PBI-37: Rekap laporan periodik
         'TC37_01' => 'TS37-01 [Normal] Admin dan Pimpinan mengakses rekap dengan periode awal',
         'TC37_02' => 'TS37-01 [Normal] Admin dan Pimpinan mengakses rekap dengan periode awal',
