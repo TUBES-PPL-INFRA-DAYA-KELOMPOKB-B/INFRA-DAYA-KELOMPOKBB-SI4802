@@ -18,6 +18,7 @@ class TC_KK_01_Test extends DuskTestCase
 {
     use DatabaseMigrations;
 
+    // Berfungsi untuk menguji skenario: admin melihat daftar kategori kerusakan (PBI-10)
     public function test_admin_melihat_daftar_kategori_kerusakan(): void
     {
         $admin = User::factory()->create([

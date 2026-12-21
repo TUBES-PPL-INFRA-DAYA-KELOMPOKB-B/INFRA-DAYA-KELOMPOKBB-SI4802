@@ -13,6 +13,7 @@ class WilayahController extends Controller
     /**
      * Endpoint API publik/web untuk dropdown berjenjang kelurahan berdasarkan kecamatan.
      */
+    // Berfungsi untuk mengambil daftar kelurahan berdasarkan ID kecamatan untuk dropdown berjenjang (PBI-12)
     public function kelurahanByKecamatan(int $id): JsonResponse
     {
         $kelurahan = $this->wilayahService->getKelurahanByKecamatan($id);

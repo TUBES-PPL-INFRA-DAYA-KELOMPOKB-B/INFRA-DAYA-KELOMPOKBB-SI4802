@@ -18,6 +18,7 @@ class SlaQueryRepository
     /**
      * @return Collection<int, object>
      */
+    // Berfungsi untuk mengambil semua kategori beserta target waktu SLA respon dan selesai (pakai default jika belum diatur) (PBI-31 & PBI-33)
     public function fetchKategoriTargets(): Collection
     {
         $query = KategoriInfrastruktur::query();
@@ -36,6 +37,7 @@ class SlaQueryRepository
     /**
      * @return Collection<int, object>
      */
+    // Berfungsi untuk mengambil data laporan terukur (status diproses/selesai) beserta data disposisi, hasil perbaikan, dan target SLA (PBI-31)
     public function fetchMeasuredLaporanRows(Carbon $start, Carbon $end): Collection
     {
         $query = DB::table('laporan_kerusakan as l');
@@ -59,6 +61,7 @@ class SlaQueryRepository
         return $query->get();
     }
 
+    // Berfungsi untuk mengambil daftar laporan berstatus diproses yang melewati batas waktu penyelesaian secara terpaginasi dan terurut (PBI-32)
     public function paginateLateTasks(string $sortBy, string $sortDir, int $perPage): LengthAwarePaginator
     {
         $nowSql = now()->toDateTimeString();
@@ -79,12 +82,14 @@ class SlaQueryRepository
         return $paginator->withQueryString();
     }
 
+    // Berfungsi untuk menambahkan join ke disposisi_penugasan dan sla_standar yang dipakai bersama di PBI-31 dan PBI-32
     protected function applySharedSlaJoins(Builder $query, string $kategoriColumn): void
     {
         $query->leftJoin('disposisi_penugasan as dp', 'l.id', '=', 'dp.laporan_id');
         $query->leftJoin('sla_standar as ss', $kategoriColumn, '=', 'ss.kategori_id');
     }
 
+    // Berfungsi untuk menambahkan seluruh join tabel kategori, wilayah, SLA, dan petugas untuk tabel tugas terlambat (PBI-32)
     protected function applyLateTaskJoins(Builder $query): void
     {
         $query->join('kategori_infrastruktur as k', 'l.kategori_id', '=', 'k.id');
@@ -97,6 +102,7 @@ class SlaQueryRepository
     /**
      * @return array<int, mixed>
      */
+    // Berfungsi untuk menentukan daftar kolom yang diambil pada query tugas terlambat (PBI-32)
     protected function lateTaskColumns(string $targetJamExpr, string $targetSelesaiExpr, string $keterlambatanExpr): array
     {
         return [
@@ -115,6 +121,7 @@ class SlaQueryRepository
         ];
     }
 
+    // Berfungsi untuk mengurutkan hasil tugas terlambat berdasarkan keterlambatan, tanggal laporan, atau nama kategori (PBI-32)
     protected function applyLateTaskSorting(Builder $query, string $sortBy, string $sortDir): void
     {
         $direction = strtolower($sortDir) === 'asc' ? 'asc' : 'desc';
@@ -140,6 +147,7 @@ class SlaQueryRepository
     /**
      * @return array{0: string, 1: string}
      */
+    // Berfungsi untuk menyusun ekspresi SQL batas waktu selesai dan selisih keterlambatan sesuai driver database (MySQL/SQLite/PgSQL) (PBI-32)
     protected function lateDeadlineExpressions(string $targetJamExpr): array
     {
         $driver = DB::getDriverName();
@@ -161,6 +169,7 @@ class SlaQueryRepository
         return [$target, "TIMESTAMPDIFF(SECOND, {$target}, ?)"];
     }
 
+    // Berfungsi untuk menyusun ekspresi SQL target respon jam dengan fallback ke nilai default sistem (PBI-31 & PBI-33)
     protected function targetResponSql(): string
     {
         $default = SlaStandar::DEFAULT_TARGET_RESPON_JAM;
@@ -168,6 +177,7 @@ class SlaQueryRepository
         return "COALESCE(ss.target_respon_jam, {$default}) as target_respon_jam";
     }
 
+    // Berfungsi untuk menyusun ekspresi SQL target selesai jam dengan fallback ke nilai default sistem (PBI-31 & PBI-32)
     protected function targetSelesaiExpr(): string
     {
         $default = SlaStandar::DEFAULT_TARGET_SELESAI_JAM;
@@ -175,6 +185,7 @@ class SlaQueryRepository
         return "COALESCE(ss.target_selesai_jam, {$default})";
     }
 
+    // Berfungsi untuk memberi alias target_selesai_jam pada ekspresi target waktu selesai (PBI-31 & PBI-32)
     protected function targetSelesaiSql(): string
     {
         return $this->targetSelesaiExpr().' as target_selesai_jam';

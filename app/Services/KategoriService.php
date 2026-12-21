@@ -13,6 +13,7 @@ class KategoriService
     /**
      * Mengambil daftar kategori dengan pencarian, filter tingkat keparahan, dan paginasi (PBI-12).
      */
+    // Berfungsi untuk mengambil data kategori dengan filter pencarian, tingkat keparahan, dan paginasi (PBI-10 & PBI-11)
     public function getPaginatedKategori(?string $search = null, ?string $keparahan = null, int $perPage = 10): LengthAwarePaginator
     {
         return KategoriInfrastruktur::query()
@@ -42,16 +43,19 @@ class KategoriService
     /**
      * Mengambil semua kategori aktif untuk dropdown formulir laporan warga.
      */
+    // Berfungsi untuk mengambil semua kategori infrastruktur untuk dropdown form pelaporan warga (PBI-11)
     public function getAllKategori(): Collection
     {
         return KategoriInfrastruktur::orderBy('nama_kategori')->get();
     }
 
+    // Berfungsi untuk mencari satu data kategori berdasarkan ID atau gagal 404 jika tidak ada (PBI-10)
     public function findKategori(int $id): KategoriInfrastruktur
     {
         return KategoriInfrastruktur::findOrFail($id);
     }
 
+    // Berfungsi untuk menyimpan kategori baru sekaligus membuat target SLA default-nya (PBI-10 & PBI-33)
     public function createKategori(array $data): KategoriInfrastruktur
     {
         if (isset($data['tingkat_keparahan_default'])) {
@@ -76,6 +80,7 @@ class KategoriService
         });
     }
 
+    // Berfungsi untuk memperbarui data kategori dan menyinkronkan bobot prioritas dengan tingkat keparahan (PBI-10 & PBI-11)
     public function updateKategori(int $id, array $data): KategoriInfrastruktur
     {
         $kategori = KategoriInfrastruktur::findOrFail($id);

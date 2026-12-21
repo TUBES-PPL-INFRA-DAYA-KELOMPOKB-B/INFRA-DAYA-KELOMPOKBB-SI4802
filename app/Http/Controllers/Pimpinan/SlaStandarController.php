@@ -18,6 +18,7 @@ class SlaStandarController extends Controller
      * PBI-33: Halaman pengaturan standar target waktu SLA per kategori.
      * Rute: GET /sla/standar (Admin dapat mengubah, Pimpinan hanya baca).
      */
+    // Berfungsi untuk menampilkan halaman pengaturan standar target waktu respon dan selesai SLA per kategori (PBI-33)
     public function index(): View
     {
         $kategoriList = $this->slaStandarService->getStandarList();
@@ -32,6 +33,7 @@ class SlaStandarController extends Controller
      * PBI-33: Simpan perubahan standar target waktu SLA per kategori (khusus Admin DSDABM).
      * Rute: PUT /sla/standar
      */
+    // Berfungsi untuk memvalidasi dan menyimpan perubahan standar target waktu SLA ke database (PBI-33)
     public function update(UpdateSlaStandarRequest $request): RedirectResponse
     {
         $validated = $request->validated();

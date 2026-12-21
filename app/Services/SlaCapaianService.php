@@ -9,6 +9,10 @@ use Illuminate\Support\Carbon;
 
 class SlaCapaianService
 {
+    private const DEFAULT_PERIODE = '30_hari';
+
+    private const DATE_DISPLAY_FORMAT = 'd M Y';
+
     protected SlaQueryRepository $repository;
 
     protected SlaMetricsAggregator $aggregator;
@@ -34,12 +38,13 @@ class SlaCapaianService
      *     label: string
      * }
      */
+    // Berfungsi untuk menentukan rentang tanggal mulai, tanggal akhir, dan label filter periode SLA (PBI-31)
     public function resolvePeriode(
         ?string $periode = null,
         ?string $tanggalMulai = null,
         ?string $tanggalAkhir = null
     ): array {
-        $periodeKey = $periode ?: '30_hari';
+        $periodeKey = $periode ?: self::DEFAULT_PERIODE;
 
         if ($periodeKey === '7_hari') {
             return $this->buildRollingPeriod('7_hari', 6, '7 Hari Terakhir');
@@ -49,14 +54,14 @@ class SlaCapaianService
             $start = now()->startOfMonth()->startOfDay();
             $end = now()->endOfMonth()->endOfDay();
 
-            return $this->formatPeriodeResult('bulan_ini', $start, $end, 'Bulan Ini ('.$start->translatedFormat('F Y').')');
+            return $this->formatPeriodeResult('bulan_ini', [$start, $end], 'Bulan Ini ('.$start->translatedFormat('F Y').')');
         }
 
         if ($periodeKey === 'kustom' && ! empty($tanggalMulai) && ! empty($tanggalAkhir)) {
             return $this->buildCustomPeriod($tanggalMulai, $tanggalAkhir);
         }
 
-        return $this->buildRollingPeriod('30_hari', 29, '30 Hari Terakhir');
+        return $this->buildRollingPeriod(self::DEFAULT_PERIODE, 29, '30 Hari Terakhir');
     }
 
     /**
@@ -64,15 +69,16 @@ class SlaCapaianService
      *
      * @return array<string, mixed>
      */
+    // Berfungsi untuk menghitung seluruh metrik capaian SLA (kartu ringkasan dan dataset grafik) pada periode terpilih (PBI-31)
     public function getCapaianSlaData(Carbon $start, Carbon $end, ?array $periodeMeta = null): array
     {
         $kategoriRows = $this->repository->fetchKategoriTargets();
         $laporanRows = $this->repository->fetchMeasuredLaporanRows($start, $end);
         $periodeInfo = [
-            'key' => $periodeMeta['periode'] ?? '30_hari',
+            'key' => $periodeMeta['periode'] ?? self::DEFAULT_PERIODE,
             'tanggal_mulai' => $start->toDateString(),
             'tanggal_akhir' => $end->toDateString(),
-            'label' => $periodeMeta['label'] ?? ($start->translatedFormat('d M Y').' – '.$end->translatedFormat('d M Y')),
+            'label' => $periodeMeta['label'] ?? $this->formatRangeLabel($start, $end),
         ];
 
         return $this->aggregator->buildReport($kategoriRows, $laporanRows, $periodeInfo);
@@ -82,6 +88,7 @@ class SlaCapaianService
      * PBI-32: Ambil daftar laporan terlambat (status Diproses yang melewati target_selesai_jam)
      * secara terpaginasi (10 per halaman) dengan pengurutan dinamis (KF-32.1 s/d KF-32.8).
      */
+    // Berfungsi untuk mengambil daftar laporan berstatus diproses yang melewati batas waktu penyelesaian (PBI-32)
     public function getTugasTerlambat(
         string $sortBy = 'keterlambatan',
         string $sortDir = 'desc',
@@ -98,6 +105,7 @@ class SlaCapaianService
     /**
      * Format durasi keterlambatan dalam hari dan jam (KF-32.2).
      */
+    // Berfungsi untuk mengubah selisih detik keterlambatan menjadi format teks "X hari Y jam" (PBI-32)
     public function formatKeterlambatan(int $detik): string
     {
         $totalJam = intdiv(max(0, $detik), 3600);
@@ -110,18 +118,20 @@ class SlaCapaianService
     /**
      * @return array{periode: string, tanggal_mulai: string, tanggal_akhir: string, start: Carbon, end: Carbon, label: string}
      */
+    // Berfungsi untuk menyusun rentang periode bergulir seperti 7 hari terakhir atau 30 hari terakhir (PBI-31)
     protected function buildRollingPeriod(string $key, int $daysBack, string $prefix): array
     {
         $start = now()->subDays($daysBack)->startOfDay();
         $end = now()->endOfDay();
-        $label = $prefix.' ('.$start->translatedFormat('d M Y').' – '.$end->translatedFormat('d M Y').')';
+        $label = $prefix.' ('.$this->formatRangeLabel($start, $end).')';
 
-        return $this->formatPeriodeResult($key, $start, $end, $label);
+        return $this->formatPeriodeResult($key, [$start, $end], $label);
     }
 
     /**
      * @return array{periode: string, tanggal_mulai: string, tanggal_akhir: string, start: Carbon, end: Carbon, label: string}
      */
+    // Berfungsi untuk mem-parsing tanggal kustom dan menukar otomatis jika tanggal mulai > tanggal akhir (PBI-31)
     protected function buildCustomPeriod(string $tanggalMulai, string $tanggalAkhir): array
     {
         $start = Carbon::parse($tanggalMulai)->startOfDay();
@@ -131,16 +141,18 @@ class SlaCapaianService
             [$start, $end] = [(clone $end)->startOfDay(), (clone $start)->endOfDay()];
         }
 
-        $label = $start->translatedFormat('d M Y').' – '.$end->translatedFormat('d M Y');
-
-        return $this->formatPeriodeResult('kustom', $start, $end, $label);
+        return $this->formatPeriodeResult('kustom', [$start, $end], $this->formatRangeLabel($start, $end));
     }
 
     /**
+     * @param  array{0: Carbon, 1: Carbon}  $range
      * @return array{periode: string, tanggal_mulai: string, tanggal_akhir: string, start: Carbon, end: Carbon, label: string}
      */
-    protected function formatPeriodeResult(string $key, Carbon $start, Carbon $end, string $label): array
+    // Berfungsi untuk membungkus hasil periode menjadi array standar berisi key, tanggal, objek Carbon, dan label (PBI-31)
+    protected function formatPeriodeResult(string $key, array $range, string $label): array
     {
+        [$start, $end] = $range;
+
         return [
             'periode' => $key,
             'tanggal_mulai' => $start->toDateString(),
@@ -151,14 +163,22 @@ class SlaCapaianService
         ];
     }
 
+    protected function formatRangeLabel(Carbon $start, Carbon $end): string
+    {
+        return $start->translatedFormat(self::DATE_DISPLAY_FORMAT).' – '.$end->translatedFormat(self::DATE_DISPLAY_FORMAT);
+    }
+
+    // Berfungsi untuk melengkapi baris tugas terlambat dengan format lama keterlambatan dan objek Carbon tanggalnya (PBI-32)
     protected function enrichLateTaskRow(object $row): object
     {
-        $detik = max(0, (int) round((float) $row->keterlambatan_detik));
-        $row->keterlambatan_detik = $detik;
-        $row->lama_keterlambatan = $this->formatKeterlambatan($detik);
-        $row->created_at_carbon = Carbon::parse($row->created_at);
-        $row->target_selesai_carbon = Carbon::parse($row->target_selesai_at);
+        $attributes = get_object_vars($row);
+        $detik = max(0, (int) round((float) ($attributes['keterlambatan_detik'] ?? 0)));
 
-        return $row;
+        return (object) array_merge($attributes, [
+            'keterlambatan_detik' => $detik,
+            'lama_keterlambatan' => $this->formatKeterlambatan($detik),
+            'created_at_carbon' => Carbon::parse($attributes['created_at']),
+            'target_selesai_carbon' => Carbon::parse($attributes['target_selesai_at']),
+        ]);
     }
 }

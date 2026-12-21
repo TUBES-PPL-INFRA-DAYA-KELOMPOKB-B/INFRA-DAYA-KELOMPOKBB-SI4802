@@ -17,6 +17,7 @@ class TC03_06_Test extends DuskTestCase
 {
     use DatabaseMigrations;
 
+    // Berfungsi untuk menguji skenario: warga mengembalikan tampilan peta ke seluruh kategori (PBI-12)
     public function test_warga_mengembalikan_tampilan_peta_ke_seluruh_kategori(): void
     {
         $kategori = KategoriInfrastruktur::factory()->create([

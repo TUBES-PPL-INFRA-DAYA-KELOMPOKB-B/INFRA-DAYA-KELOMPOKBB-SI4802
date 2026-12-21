@@ -18,6 +18,7 @@ class TC_TK_04_Test extends DuskTestCase
 {
     use DatabaseMigrations;
 
+    // Berfungsi untuk menguji skenario: tingkat keparahan default tetap tersedia saat memilih kategori berbeda (PBI-11)
     public function test_tingkat_keparahan_default_tetap_tersedia_saat_memilih_kategori_berbeda(): void
     {
         $warga = User::factory()->create([

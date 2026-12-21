@@ -17,6 +17,7 @@ class TC_KK_08_Test extends DuskTestCase
 {
     use DatabaseMigrations;
 
+    // Berfungsi untuk menguji skenario: sistem menangani kategori yang tidak ditemukan (PBI-10)
     public function test_sistem_menangani_kategori_yang_tidak_ditemukan(): void
     {
         $admin = User::factory()->create([

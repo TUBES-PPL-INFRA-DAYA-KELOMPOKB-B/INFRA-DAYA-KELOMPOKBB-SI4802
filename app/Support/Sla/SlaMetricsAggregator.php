@@ -10,6 +10,8 @@ use Illuminate\Support\Collection;
  */
 class SlaMetricsAggregator
 {
+    private const LABEL_NO_DATA = 'Tidak ada data';
+
     private int $totalTerukur = 0;
 
     private int $memenuhiRespon = 0;
@@ -34,6 +36,7 @@ class SlaMetricsAggregator
      * @param  array<string, mixed>  $periodeInfo
      * @return array<string, mixed>
      */
+    // Berfungsi untuk mengolah data kategori dan laporan menjadi ringkasan persentase SLA, dataset grafik, dan detail per kategori (PBI-31)
     public function buildReport(Collection $kategoriRows, Collection $laporanRows, array $periodeInfo): array
     {
         $this->resetCounters();
@@ -51,6 +54,7 @@ class SlaMetricsAggregator
         ];
     }
 
+    // Berfungsi untuk mereset seluruh penghitung agregasi sebelum menghitung laporan baru (PBI-31)
     protected function resetCounters(): void
     {
         $this->totalTerukur = 0;
@@ -68,6 +72,7 @@ class SlaMetricsAggregator
      * @param  Collection<int, object>  $kategoriRows
      * @return array<int, KategoriSlaBucket>
      */
+    // Berfungsi untuk menyiapkan bucket akumulator metrik SLA untuk setiap kategori infrastruktur (PBI-31)
     protected function initBuckets(Collection $kategoriRows): array
     {
         $buckets = [];
@@ -81,6 +86,7 @@ class SlaMetricsAggregator
     /**
      * @param  array<int, KategoriSlaBucket>  $buckets
      */
+    // Berfungsi untuk mengevaluasi satu baris laporan pada tahap respon & penyelesaian lalu mencatatnya ke bucket kategori (PBI-31)
     protected function processLaporanRow(object $row, array $buckets): void
     {
         $this->totalTerukur++;
@@ -95,6 +101,7 @@ class SlaMetricsAggregator
         }
     }
 
+    // Berfungsi untuk menghitung apakah waktu respon (created_at ke tanggal_disposisi) memenuhi target SLA respon (PBI-31)
     protected function evaluateRespon(Carbon $createdAt, object $row): bool
     {
         $eval = $this->evaluateStage($createdAt, $row->tanggal_disposisi, (int) $row->target_respon_jam);
@@ -112,6 +119,7 @@ class SlaMetricsAggregator
         return $eval['met'];
     }
 
+    // Berfungsi untuk menghitung apakah waktu penyelesaian (created_at ke tanggal_selesai) memenuhi target SLA selesai (PBI-31)
     protected function evaluateSelesai(Carbon $createdAt, object $row): bool
     {
         $rawSelesai = $row->status === 'selesai'
@@ -136,6 +144,7 @@ class SlaMetricsAggregator
     /**
      * @return array{met: bool, jam: ?float}
      */
+    // Berfungsi untuk mengevaluasi apakah satu tahap (respon atau selesai) masih memenuhi batas waktu target SLA (PBI-31)
     protected function evaluateStage(Carbon $createdAt, ?string $completedRaw, int $targetJam): array
     {
         if ($completedRaw === null) {
@@ -155,6 +164,7 @@ class SlaMetricsAggregator
     /**
      * @return array<string, mixed>
      */
+    // Berfungsi untuk menyusun data kartu ringkasan (persentase capaian, jumlah memenuhi/melewati, dan rata-rata jam) (PBI-31)
     protected function buildRingkasan(): array
     {
         $hasData = $this->totalTerukur > 0;
@@ -167,11 +177,11 @@ class SlaMetricsAggregator
             'memenuhi_sla' => $this->memenuhiSelesai,
             'melewati_sla' => $this->melewatiSelesai,
             'capaian_persen' => $selesaiPersen,
-            'capaian_label' => $selesaiPersen !== null ? $this->formatPersen($selesaiPersen) : 'Tidak ada data',
+            'capaian_label' => $selesaiPersen !== null ? $this->formatPersen($selesaiPersen) : self::LABEL_NO_DATA,
             'memenuhi_respon' => $this->memenuhiRespon,
             'melewati_respon' => $this->melewatiRespon,
             'capaian_respon_persen' => $responPersen,
-            'capaian_respon_label' => $responPersen !== null ? $this->formatPersen($responPersen) : 'Tidak ada data',
+            'capaian_respon_label' => $responPersen !== null ? $this->formatPersen($responPersen) : self::LABEL_NO_DATA,
             'rata_rata_respon_jam' => $this->average($this->totalDurasiResponJam, $this->countDurasiRespon),
             'rata_rata_selesai_jam' => $this->average($this->totalDurasiSelesaiJam, $this->countDurasiSelesai),
         ];
@@ -181,6 +191,7 @@ class SlaMetricsAggregator
      * @param  array<int, KategoriSlaBucket>  $buckets
      * @return array<string, mixed>
      */
+    // Berfungsi untuk menyusun dataset grafik batang per kategori dan grafik donat penyelesaian SLA (PBI-31)
     protected function buildCharts(array $buckets): array
     {
         $hasData = $this->totalTerukur > 0;
@@ -204,6 +215,7 @@ class SlaMetricsAggregator
      * @param  array<int, KategoriSlaBucket>  $buckets
      * @return array<string, mixed>
      */
+    // Berfungsi untuk menyusun label, persentase, dan metadata tooltip grafik batang per kategori (PBI-31)
     protected function buildBarDataset(array $buckets): array
     {
         $labels = [];
@@ -213,11 +225,12 @@ class SlaMetricsAggregator
         $selesaiMeta = [];
 
         foreach ($buckets as $bucket) {
-            $labels[] = $bucket->namaKategori;
-            $responPersen[] = $bucket->responPersen();
-            $selesaiPersen[] = $bucket->selesaiPersen();
-            $responMeta[] = ['memenuhi' => $bucket->memenuhiRespon, 'total' => $bucket->totalTerukur, 'target_jam' => $bucket->targetResponJam];
-            $selesaiMeta[] = ['memenuhi' => $bucket->memenuhiSelesai, 'total' => $bucket->totalTerukur, 'target_jam' => $bucket->targetSelesaiJam];
+            $entry = $bucket->toBarEntry();
+            $labels[] = $entry['label'];
+            $responPersen[] = $entry['respon_persen'];
+            $selesaiPersen[] = $entry['selesai_persen'];
+            $responMeta[] = $entry['respon_meta'];
+            $selesaiMeta[] = $entry['selesai_meta'];
         }
 
         return [
@@ -233,29 +246,33 @@ class SlaMetricsAggregator
      * @param  array<int, KategoriSlaBucket>  $buckets
      * @return array<int, array<string, mixed>>
      */
+    // Berfungsi untuk menyusun daftar rincian capaian SLA per kategori dalam bentuk array tabel (PBI-31)
     protected function buildKategoriDetail(array $buckets): array
     {
         $details = [];
         foreach ($buckets as $bucket) {
             $hasData = $bucket->totalTerukur > 0;
-            $responLabel = $hasData ? $this->formatPersen($bucket->responPersen()) : 'Tidak ada data';
-            $selesaiLabel = $hasData ? $this->formatPersen($bucket->selesaiPersen()) : 'Tidak ada data';
+            $responLabel = $hasData ? $this->formatPersen($bucket->responPersen()) : self::LABEL_NO_DATA;
+            $selesaiLabel = $hasData ? $this->formatPersen($bucket->selesaiPersen()) : self::LABEL_NO_DATA;
             $details[] = $bucket->toDetailArray($responLabel, $selesaiLabel);
         }
 
         return $details;
     }
 
+    // Berfungsi untuk menghitung persentase pembulatan 1 angka di belakang koma (PBI-31)
     protected function percent(int $numerator, int $denominator): float
     {
         return round(($numerator / $denominator) * 100, 1);
     }
 
+    // Berfungsi untuk menghitung rata-rata durasi jam dengan aman saat pembagi nol (PBI-31)
     protected function average(float $sum, int $count): float
     {
         return $count > 0 ? round($sum / $count, 1) : 0.0;
     }
 
+    // Berfungsi untuk memformat angka persentase menjadi teks bersih seperti "80%" atau "83.3%" (PBI-31)
     protected function formatPersen(float $value): string
     {
         $formatted = rtrim(rtrim(number_format($value, 1, '.', ''), '0'), '.');

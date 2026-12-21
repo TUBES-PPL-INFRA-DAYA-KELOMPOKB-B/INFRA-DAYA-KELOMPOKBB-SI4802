@@ -21,6 +21,7 @@ class TC03_05_Test extends DuskTestCase
 {
     use DatabaseMigrations;
 
+    // Berfungsi untuk menguji skenario: warga menyaring peta kategori jembatan tanggul (PBI-12)
     public function test_warga_menyaring_peta_kategori_jembatan_tanggul(): void
     {
         $warga = User::factory()->create(['role' => 'warga', 'is_active' => true]);

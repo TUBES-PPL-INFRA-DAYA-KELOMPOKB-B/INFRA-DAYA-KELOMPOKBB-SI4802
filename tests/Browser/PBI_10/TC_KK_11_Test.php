@@ -21,6 +21,7 @@ class TC_KK_11_Test extends DuskTestCase
 {
     use DatabaseMigrations;
 
+    // Berfungsi untuk menguji skenario: sistem menolak penghapusan kategori yang memiliki laporan (PBI-10)
     public function test_sistem_menolak_penghapusan_kategori_yang_memiliki_laporan(): void
     {
         $admin = User::factory()->create([

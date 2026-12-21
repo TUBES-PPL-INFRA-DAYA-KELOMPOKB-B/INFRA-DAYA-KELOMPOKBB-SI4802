@@ -17,6 +17,7 @@ class TC_KK_09_Test extends DuskTestCase
 {
     use DatabaseMigrations;
 
+    // Berfungsi untuk menguji skenario: pengguna tanpa kewenangan tidak dapat mengelola kategori (PBI-10)
     public function test_pengguna_tanpa_kewenangan_tidak_dapat_mengelola_kategori(): void
     {
         $warga = User::factory()->create([

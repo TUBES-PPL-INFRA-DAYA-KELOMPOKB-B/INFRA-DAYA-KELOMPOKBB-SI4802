@@ -17,6 +17,7 @@ class TC_KK_03_Test extends DuskTestCase
 {
     use DatabaseMigrations;
 
+    // Berfungsi untuk menguji skenario: admin menambahkan kategori dengan nama kategori kosong (PBI-10)
     public function test_admin_menambahkan_kategori_dengan_nama_kategori_kosong(): void
     {
         $admin = User::factory()->create([

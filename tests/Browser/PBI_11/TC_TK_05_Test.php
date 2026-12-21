@@ -17,6 +17,7 @@ class TC_TK_05_Test extends DuskTestCase
 {
     use DatabaseMigrations;
 
+    // Berfungsi untuk menguji skenario: sistem menangani kategori tanpa tingkat keparahan default (PBI-11)
     public function test_sistem_menangani_kategori_tanpa_tingkat_keparahan_default(): void
     {
         $admin = User::factory()->create([

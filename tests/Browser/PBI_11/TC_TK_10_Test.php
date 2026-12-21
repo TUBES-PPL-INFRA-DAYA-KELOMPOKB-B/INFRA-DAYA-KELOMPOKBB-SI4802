@@ -16,6 +16,7 @@ class TC_TK_10_Test extends DuskTestCase
 {
     use DatabaseMigrations;
 
+    // Berfungsi untuk menguji skenario: pengguna belum login diredireksi dari formulir laporan (PBI-11)
     public function test_pengguna_belum_login_diredireksi_dari_formulir_laporan(): void
     {
         $this->browse(function (Browser $browser) {

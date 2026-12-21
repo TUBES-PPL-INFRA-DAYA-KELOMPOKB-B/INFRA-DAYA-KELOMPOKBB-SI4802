@@ -17,6 +17,7 @@ class TC_TK_01_Test extends DuskTestCase
 {
     use DatabaseMigrations;
 
+    // Berfungsi untuk menguji skenario: sistem menampilkan formulir pelaporan warga (PBI-11)
     public function test_sistem_menampilkan_formulir_pelaporan_warga(): void
     {
         $warga = User::factory()->create([

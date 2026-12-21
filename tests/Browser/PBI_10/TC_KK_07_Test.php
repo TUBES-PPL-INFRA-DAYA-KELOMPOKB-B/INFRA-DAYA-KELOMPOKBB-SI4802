@@ -18,6 +18,7 @@ class TC_KK_07_Test extends DuskTestCase
 {
     use DatabaseMigrations;
 
+    // Berfungsi untuk menguji skenario: admin membatalkan penghapusan kategori (PBI-10)
     public function test_admin_membatalkan_penghapusan_kategori(): void
     {
         $admin = User::factory()->create([

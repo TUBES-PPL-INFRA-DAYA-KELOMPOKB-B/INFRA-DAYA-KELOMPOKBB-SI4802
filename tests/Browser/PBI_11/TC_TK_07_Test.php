@@ -19,6 +19,7 @@ class TC_TK_07_Test extends DuskTestCase
 {
     use DatabaseMigrations;
 
+    // Berfungsi untuk menguji skenario: pembatalan pengiriman laporan tidak menyimpan data (PBI-11)
     public function test_pembatalan_pengiriman_laporan_tidak_menyimpan_data(): void
     {
         $warga = User::factory()->create([

@@ -17,6 +17,7 @@ class TC_KK_02_Test extends DuskTestCase
 {
     use DatabaseMigrations;
 
+    // Berfungsi untuk menguji skenario: admin menambahkan kategori baru dengan data valid (PBI-10)
     public function test_admin_menambahkan_kategori_baru_dengan_data_valid(): void
     {
         $admin = User::factory()->create([

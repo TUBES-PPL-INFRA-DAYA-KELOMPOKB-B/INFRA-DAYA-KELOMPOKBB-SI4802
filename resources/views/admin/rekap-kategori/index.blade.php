@@ -183,6 +183,19 @@
                             $maxBarValue = max(1, collect($chartData)->max('total_laporan') ?? 1);
                             $duplicateNames = collect($rows)->countBy('nama_kategori')->filter(fn ($c) => $c > 1);
                         @endphp
+                        <style>
+                            @media (min-width: 640px) {
+                                .rekap-chart-row {
+                                    display: grid;
+                                    grid-template-columns: 240px minmax(0, 1fr) 110px;
+                                    align-items: center;
+                                    gap: 1rem;
+                                }
+                                .rekap-chart-value {
+                                    text-align: right;
+                                }
+                            }
+                        </style>
                         <div dusk="rekap-kategori-chart" class="space-y-3" role="region" aria-label="Grafik jumlah laporan per kategori">
                             @foreach($chartData as $bar)
                                 @php
@@ -191,14 +204,14 @@
                                         : 0;
                                     $isDup = $duplicateNames->has($bar['nama_kategori']);
                                 @endphp
-                                <div dusk="chart-bar-{{ $bar['route_param'] }}" class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
-                                    <div class="sm:w-1/3 text-xs font-semibold text-slate-700 break-words">
+                                <div dusk="chart-bar-{{ $bar['route_param'] }}" class="rekap-chart-row flex flex-col gap-2">
+                                    <div class="text-xs font-semibold text-slate-700 break-words">
                                         <span>{{ $bar['nama_kategori'] }}</span>
                                         @if($isDup && $bar['kategori_id'] !== null)
                                             <span class="text-[10px] font-mono text-slate-400">(ID #{{ $bar['kategori_id'] }})</span>
                                         @endif
                                     </div>
-                                    <div class="flex-1 min-w-0">
+                                    <div class="w-full min-w-0">
                                         <div
                                             class="w-full rounded-full overflow-hidden border border-slate-200"
                                             style="height: 18px; background-color: #f1f5f9;"
@@ -211,7 +224,7 @@
                                             @endif
                                         </div>
                                     </div>
-                                    <div class="sm:w-28 text-xs font-bold text-slate-700 sm:text-right whitespace-nowrap">
+                                    <div class="rekap-chart-value text-xs font-bold text-slate-700 whitespace-nowrap">
                                         {{ number_format($bar['total_laporan']) }} ({{ $bar['persentase_distribusi_label'] }})
                                     </div>
                                 </div>

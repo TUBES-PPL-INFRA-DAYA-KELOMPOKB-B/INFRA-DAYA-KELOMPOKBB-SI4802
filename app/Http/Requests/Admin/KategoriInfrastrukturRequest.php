@@ -7,11 +7,13 @@ use Illuminate\Validation\Rule;
 
 class KategoriInfrastrukturRequest extends FormRequest
 {
+    // Berfungsi untuk memastikan hanya Admin yang boleh menambah atau mengubah kategori infrastruktur (PBI-10)
     public function authorize(): bool
     {
         return auth()->check() && auth()->user()->isAdmin();
     }
 
+    // Berfungsi untuk menyinkronkan tingkat_keparahan_default dan bobot_prioritas sebelum validasi berjalan (PBI-11)
     protected function prepareForValidation(): void
     {
         if ($this->has('tingkat_keparahan_default') && ! empty($this->input('tingkat_keparahan_default'))) {
@@ -25,6 +27,7 @@ class KategoriInfrastrukturRequest extends FormRequest
         }
     }
 
+    // Berfungsi untuk memvalidasi input nama kategori (wajib, unik case-insensitive), deskripsi, dan tingkat keparahan default (PBI-10 & PBI-11)
     public function rules(): array
     {
         $kategoriId = $this->route('kategori');
@@ -59,6 +62,7 @@ class KategoriInfrastrukturRequest extends FormRequest
         ];
     }
 
+    // Berfungsi untuk menyediakan pesan error validasi berbahasa Indonesia saat input kategori tidak valid (PBI-10)
     public function messages(): array
     {
         return [

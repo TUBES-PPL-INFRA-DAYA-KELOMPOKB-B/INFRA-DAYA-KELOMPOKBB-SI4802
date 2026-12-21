@@ -58,10 +58,7 @@ class RekapKategoriPresenter
             $errors['page'] = $pageInfo['error'];
         }
 
-        return [
-            'page' => $pageInfo['page'],
-            'errors' => $errors,
-        ];
+        return ['page' => $pageInfo['page'], 'errors' => $errors];
     }
 
     /**
@@ -77,20 +74,22 @@ class RekapKategoriPresenter
     }
 
     /**
-     * @param  array{tanggal_mulai: string, tanggal_akhir: string}  $activePeriod
-     * @param  array<string, mixed>  $summaryData
+     * @param  array{activePeriod: array{tanggal_mulai: string, tanggal_akhir: string}, summaryData: array<string, mixed>}  $payload
      */
-    public function indexSuccess(Request $request, RekapKategoriContext $ctx, array $activePeriod, array $summaryData): View|JsonResponse
+    public function indexSuccess(Request $request, RekapKategoriContext $ctx, array $payload): View|JsonResponse
     {
+        $activePeriod = $payload['activePeriod'];
+        $summaryData = $payload['summaryData'];
         $request->session()->put('rekap_kategori_last_valid_period', $activePeriod);
 
         if ($request->expectsJson()) {
             return $this->buildIndexJson($activePeriod, $summaryData);
         }
 
-        $viewData = $this->mergeSummaryViewData($ctx, $activePeriod, $summaryData);
+        $overrides = $this->summaryFields($activePeriod, $summaryData);
+        $overrides['filters'] = $activePeriod;
 
-        return view('admin.rekap-kategori.index', $viewData);
+        return view('admin.rekap-kategori.index', $this->baseIndexViewData($ctx, $overrides));
     }
 
     /**
@@ -99,94 +98,61 @@ class RekapKategoriPresenter
     public function indexFailure(Request $request, RekapKategoriContext $ctx, array $activePeriod): JsonResponse|Response
     {
         if ($request->expectsJson()) {
-            return response()->json([
-                'message' => 'Gagal memuat rekapitulasi per kategori. Silakan coba lagi.',
-            ], 500);
+            return response()->json(['message' => 'Gagal memuat rekapitulasi per kategori. Silakan coba lagi.'], 500);
         }
 
-        $viewData = $this->baseIndexViewData($ctx, [
+        return response()->view('admin.rekap-kategori.index', $this->baseIndexViewData($ctx, [
             'filters' => $activePeriod,
             'loadFailed' => true,
-        ]);
-
-        return response()->view('admin.rekap-kategori.index', $viewData, 500);
+        ]), 500);
     }
 
     /**
-     * @param  array<string, string>  $errors
+     * @param  array{errors: array<string, string>, service: RekapKategoriService}  $payload
      */
-    public function invalidPeriod(Request $request, RekapKategoriContext $ctx, array $errors, RekapKategoriService $service): JsonResponse|Response
+    public function invalidPeriod(Request $request, RekapKategoriContext $ctx, array $payload): JsonResponse|Response
     {
+        $errors = $payload['errors'];
         if ($request->expectsJson()) {
             return $this->support->validationErrorJson($errors);
         }
 
         $previousPeriod = $this->support->resolvePreviousValidPeriod($request, 'rekap_kategori_last_valid_period');
-        $overrides = $this->loadPreviousSummaryOverrides($request, $previousPeriod, $service);
+        $overrides = $this->loadPreviousSummaryOverrides($request, $previousPeriod, $payload['service']);
         $overrides['validationErrors'] = $errors;
 
         return response()->view('admin.rekap-kategori.index', $this->baseIndexViewData($ctx, $overrides), 422);
     }
 
-    public function showNotFound(Request $request, RekapKategoriContext $ctx, string $backUrl): JsonResponse|Response
+    /**
+     * @param  array<string, mixed>  $options
+     */
+    public function showError(Request $request, RekapKategoriContext $ctx, array $options): JsonResponse|Response
     {
+        $status = (int) $options['status'];
         if ($request->expectsJson()) {
-            return response()->json(['message' => 'Kategori tidak ditemukan.'], 404);
+            return isset($options['errors'])
+                ? $this->support->validationErrorJson($options['errors'])
+                : response()->json(['message' => $options['message']], $status);
         }
 
-        $viewData = $this->baseShowViewData($ctx, $backUrl, ['notFound' => true]);
+        $viewData = $this->baseShowViewData($ctx, $options['backUrl'], $options['overrides']);
 
-        return response()->view('admin.rekap-kategori.show', $viewData, 404);
+        return response()->view('admin.rekap-kategori.show', $viewData, $status);
     }
 
     /**
-     * @param  array<string, mixed>  $resolvedCategory
-     * @param  array<string, string>  $errors
+     * @param  array{resolvedCategory: array<string, mixed>, activePeriod: array{tanggal_mulai: string, tanggal_akhir: string}, targetPage: int}  $payload
      */
-    public function showValidationError(Request $request, RekapKategoriContext $ctx, array $resolvedCategory, array $errors): JsonResponse|Response
-    {
-        if ($request->expectsJson()) {
-            return $this->support->validationErrorJson($errors);
-        }
-
-        $viewData = $this->baseShowViewData($ctx, $ctx->resetRoute, [
-            'kategoriMeta' => $resolvedCategory,
-            'validationErrors' => $errors,
-        ]);
-
-        return response()->view('admin.rekap-kategori.show', $viewData, 422);
-    }
-
-    /**
-     * @param  array<string, mixed>  $resolvedCategory
-     */
-    public function showFailure(Request $request, RekapKategoriContext $ctx, array $resolvedCategory, string $backUrl): JsonResponse|Response
-    {
-        if ($request->expectsJson()) {
-            return response()->json(['message' => 'Gagal memuat rincian laporan kategori. Silakan coba lagi.'], 500);
-        }
-
-        $viewData = $this->baseShowViewData($ctx, $backUrl, [
-            'kategoriMeta' => $resolvedCategory,
-            'loadFailed' => true,
-        ]);
-
-        return response()->view('admin.rekap-kategori.show', $viewData, 500);
-    }
-
-    /**
-     * @param  array<string, mixed>  $resolvedCategory
-     * @param  array{tanggal_mulai: string, tanggal_akhir: string}  $activePeriod
-     */
-    public function showRedirectPage(RekapKategoriContext $ctx, array $resolvedCategory, array $activePeriod, int $targetPage): RedirectResponse
+    public function showRedirectPage(RekapKategoriContext $ctx, array $payload): RedirectResponse
     {
         $params = [
-            'kategori' => $resolvedCategory['route_param'],
-            'tanggal_mulai' => $activePeriod['tanggal_mulai'],
-            'tanggal_akhir' => $activePeriod['tanggal_akhir'],
+            'kategori' => $payload['resolvedCategory']['route_param'],
+            'tanggal_mulai' => $payload['activePeriod']['tanggal_mulai'],
+            'tanggal_akhir' => $payload['activePeriod']['tanggal_akhir'],
         ];
-        if ($targetPage > 1) {
-            $params['page'] = $targetPage;
+        if ($payload['targetPage'] > 1) {
+            $params['page'] = $payload['targetPage'];
         }
 
         return redirect()->route($ctx->showRouteName, $params);
@@ -203,16 +169,15 @@ class RekapKategoriPresenter
 
         $activePeriod = $payload['activePeriod'];
         $detailData = $payload['detailData'];
-        $viewData = $this->baseShowViewData($ctx, $payload['backUrl'], [
+
+        return view('admin.rekap-kategori.show', $this->baseShowViewData($ctx, $payload['backUrl'], [
             'kategoriMeta' => $payload['resolvedCategory'],
             'activePeriod' => $activePeriod,
-            'activePeriodLabel' => $this->formatPeriodLabel($activePeriod),
+            'activePeriodLabel' => $this->rekapService->formatActivePeriodLabel($activePeriod['tanggal_mulai'], $activePeriod['tanggal_akhir']),
             'stats' => $detailData['stats'],
             'laporanList' => $detailData['laporanList'],
             'updatedAtWib' => $detailData['updated_at_wib'],
-        ]);
-
-        return view('admin.rekap-kategori.show', $viewData);
+        ]));
     }
 
     /**
@@ -221,12 +186,12 @@ class RekapKategoriPresenter
      */
     protected function loadPreviousSummaryOverrides(Request $request, ?array $previousPeriod, RekapKategoriService $service): array
     {
-        $filters = [
-            'tanggal_mulai' => $request->query('tanggal_mulai', $previousPeriod['tanggal_mulai'] ?? ''),
-            'tanggal_akhir' => $request->query('tanggal_akhir', $previousPeriod['tanggal_akhir'] ?? ''),
+        $overrides = [
+            'filters' => [
+                'tanggal_mulai' => $request->query('tanggal_mulai', $previousPeriod['tanggal_mulai'] ?? ''),
+                'tanggal_akhir' => $request->query('tanggal_akhir', $previousPeriod['tanggal_akhir'] ?? ''),
+            ],
         ];
-        $overrides = ['filters' => $filters];
-
         if ($previousPeriod === null) {
             return $overrides;
         }
@@ -248,24 +213,11 @@ class RekapKategoriPresenter
      * @param  array<string, mixed>  $summaryData
      * @return array<string, mixed>
      */
-    protected function mergeSummaryViewData(RekapKategoriContext $ctx, array $activePeriod, array $summaryData): array
-    {
-        $overrides = $this->summaryFields($activePeriod, $summaryData);
-        $overrides['filters'] = $activePeriod;
-
-        return $this->baseIndexViewData($ctx, $overrides);
-    }
-
-    /**
-     * @param  array{tanggal_mulai: string, tanggal_akhir: string}  $activePeriod
-     * @param  array<string, mixed>  $summaryData
-     * @return array<string, mixed>
-     */
     protected function summaryFields(array $activePeriod, array $summaryData): array
     {
         return [
             'activePeriod' => $activePeriod,
-            'activePeriodLabel' => $this->formatPeriodLabel($activePeriod),
+            'activePeriodLabel' => $this->rekapService->formatActivePeriodLabel($activePeriod['tanggal_mulai'], $activePeriod['tanggal_akhir']),
             'rows' => $summaryData['rows'],
             'chartData' => $summaryData['chart'],
             'overall' => $summaryData['overall'],
@@ -282,7 +234,7 @@ class RekapKategoriPresenter
      */
     protected function baseIndexViewData(RekapKategoriContext $ctx, array $overrides): array
     {
-        $defaults = [
+        return array_merge([
             'filters' => [],
             'activePeriod' => null,
             'activePeriodLabel' => null,
@@ -299,9 +251,7 @@ class RekapKategoriPresenter
             'validationErrors' => [],
             'loadFailed' => false,
             'retryUrl' => $ctx->retryUrl,
-        ];
-
-        return array_merge($defaults, $overrides);
+        ], $overrides);
     }
 
     /**
@@ -310,7 +260,7 @@ class RekapKategoriPresenter
      */
     protected function baseShowViewData(RekapKategoriContext $ctx, string $backUrl, array $overrides): array
     {
-        $defaults = [
+        return array_merge([
             'kategoriMeta' => null,
             'notFound' => false,
             'loadFailed' => false,
@@ -324,9 +274,7 @@ class RekapKategoriPresenter
             'detailShowRouteName' => $ctx->detailShowRouteName,
             'backToSummaryUrl' => $backUrl,
             'retryUrl' => $ctx->retryUrl,
-        ];
-
-        return array_merge($defaults, $overrides);
+        ], $overrides);
     }
 
     /**
@@ -336,9 +284,7 @@ class RekapKategoriPresenter
     protected function buildIndexJson(array $activePeriod, array $summaryData): JsonResponse
     {
         return response()->json([
-            'periode' => $this->support->buildPeriodeMeta($activePeriod, $summaryData['updated_at_wib']) + [
-                'status_dasar' => 'status_terbaru',
-            ],
+            'periode' => $this->support->buildPeriodeMeta($activePeriod, $summaryData['updated_at_wib']) + ['status_dasar' => 'status_terbaru'],
             'ringkasan_keseluruhan' => $summaryData['overall'],
             'kategori' => $summaryData['rows'],
             'grafik' => $summaryData['chart'],
@@ -358,8 +304,7 @@ class RekapKategoriPresenter
         $detailData = $payload['detailData'];
         $category = $payload['resolvedCategory'];
         $paginator = $detailData['laporanList'];
-        $collection = $paginator->getCollection();
-        $rows = $collection->map(fn ($item): array => $this->transformer->toCategoryDetailRow($item));
+        $rows = $paginator->getCollection()->map(fn ($item): array => $this->transformer->toCategoryDetailRow($item));
 
         return response()->json([
             'periode' => $this->support->buildPeriodeMeta($payload['activePeriod'], $detailData['updated_at_wib']),
@@ -372,13 +317,5 @@ class RekapKategoriPresenter
             'pagination' => $this->support->buildPaginationMeta($paginator),
             'data' => $rows->values(),
         ]);
-    }
-
-    /**
-     * @param  array{tanggal_mulai: string, tanggal_akhir: string}  $period
-     */
-    protected function formatPeriodLabel(array $period): string
-    {
-        return $this->rekapService->formatActivePeriodLabel($period['tanggal_mulai'], $period['tanggal_akhir']);
     }
 }

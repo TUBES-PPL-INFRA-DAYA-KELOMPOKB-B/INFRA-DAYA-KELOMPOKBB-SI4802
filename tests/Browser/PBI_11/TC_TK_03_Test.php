@@ -20,6 +20,7 @@ class TC_TK_03_Test extends DuskTestCase
 {
     use DatabaseMigrations;
 
+    // Berfungsi untuk menguji skenario: warga membuat laporan dan sistem menyimpan tingkat keparahan default (PBI-11)
     public function test_warga_membuat_laporan_dan_sistem_menyimpan_tingkat_keparahan_default(): void
     {
         $warga = User::factory()->create([

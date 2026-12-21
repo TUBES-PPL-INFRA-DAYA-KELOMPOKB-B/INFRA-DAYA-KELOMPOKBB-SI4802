@@ -33,6 +33,7 @@ class KategoriSlaBucket
         $this->targetSelesaiJam = (int) $row->target_selesai_jam;
     }
 
+    // Berfungsi untuk mencatat hasil evaluasi satu laporan (respon dan selesai) ke dalam bucket kategori ini (PBI-31)
     public function record(bool $responMet, bool $selesaiMet): void
     {
         $this->totalTerukur++;
@@ -50,6 +51,7 @@ class KategoriSlaBucket
         }
     }
 
+    // Berfungsi untuk menghitung persentase capaian SLA tahap respon pada kategori ini (PBI-31)
     public function responPersen(): float
     {
         return $this->totalTerukur > 0
@@ -57,6 +59,7 @@ class KategoriSlaBucket
             : 0.0;
     }
 
+    // Berfungsi untuk menghitung persentase capaian SLA tahap penyelesaian pada kategori ini (PBI-31)
     public function selesaiPersen(): float
     {
         return $this->totalTerukur > 0
@@ -64,9 +67,25 @@ class KategoriSlaBucket
             : 0.0;
     }
 
+    // Berfungsi untuk mengembalikan metadata tooltip respon dan selesai beserta nilai batang grafik (PBI-31)
     /**
      * @return array<string, mixed>
      */
+    public function toBarEntry(): array
+    {
+        return [
+            'label' => $this->namaKategori,
+            'respon_persen' => $this->responPersen(),
+            'selesai_persen' => $this->selesaiPersen(),
+            'respon_meta' => ['memenuhi' => $this->memenuhiRespon, 'total' => $this->totalTerukur, 'target_jam' => $this->targetResponJam],
+            'selesai_meta' => ['memenuhi' => $this->memenuhiSelesai, 'total' => $this->totalTerukur, 'target_jam' => $this->targetSelesaiJam],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    // Berfungsi untuk mengubah data akumulasi bucket kategori menjadi array siap tampil di tabel/JSON (PBI-31)
     public function toDetailArray(string $responLabel, string $selesaiLabel): array
     {
         $hasData = $this->totalTerukur > 0;

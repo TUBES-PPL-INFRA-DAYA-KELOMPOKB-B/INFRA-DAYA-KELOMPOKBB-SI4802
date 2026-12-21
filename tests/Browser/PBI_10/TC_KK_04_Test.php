@@ -18,6 +18,7 @@ class TC_KK_04_Test extends DuskTestCase
 {
     use DatabaseMigrations;
 
+    // Berfungsi untuk menguji skenario: admin mengubah informasi kategori (PBI-10)
     public function test_admin_mengubah_informasi_kategori(): void
     {
         $admin = User::factory()->create([

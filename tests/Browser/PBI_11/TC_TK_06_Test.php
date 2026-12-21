@@ -18,6 +18,7 @@ class TC_TK_06_Test extends DuskTestCase
 {
     use DatabaseMigrations;
 
+    // Berfungsi untuk menguji skenario: sistem menolak pengiriman laporan data tidak lengkap (PBI-11)
     public function test_sistem_menolak_pengiriman_laporan_data_tidak_lengkap(): void
     {
         $warga = User::factory()->create([

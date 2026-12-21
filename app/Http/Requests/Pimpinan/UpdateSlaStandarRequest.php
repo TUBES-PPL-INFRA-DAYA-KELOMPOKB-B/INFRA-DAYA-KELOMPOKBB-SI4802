@@ -13,6 +13,7 @@ class UpdateSlaStandarRequest extends FormRequest
     /**
      * PBI-33 (PRD Bagian 5 & KF-33.5): Hanya Admin DSDABM yang berhak mengubah standar target SLA.
      */
+    // Berfungsi untuk memastikan hanya Admin DSDABM yang diizinkan mengubah standar target waktu SLA (PBI-33)
     public function authorize(): bool
     {
         return $this->user() !== null && $this->user()->isAdmin();
@@ -21,6 +22,7 @@ class UpdateSlaStandarRequest extends FormRequest
     /**
      * @return array<string, mixed>
      */
+    // Berfungsi untuk menentukan aturan validasi input target respon (1-720 jam) dan selesai (1-8760 jam, >= respon) (PBI-33)
     public function rules(): array
     {
         if ($this->has('standar') && is_array($this->input('standar'))) {
@@ -39,6 +41,7 @@ class UpdateSlaStandarRequest extends FormRequest
     /**
      * @return array<string, string>
      */
+    // Berfungsi untuk menyediakan pesan error validasi berbahasa Indonesia saat input target SLA tidak valid (PBI-33)
     public function messages(): array
     {
         $base = [

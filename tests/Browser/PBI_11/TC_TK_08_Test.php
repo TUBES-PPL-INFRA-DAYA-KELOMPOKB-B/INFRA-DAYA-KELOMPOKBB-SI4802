@@ -18,6 +18,7 @@ class TC_TK_08_Test extends DuskTestCase
 {
     use DatabaseMigrations;
 
+    // Berfungsi untuk menguji skenario: sistem menangani kegagalan penyimpanan laporan (PBI-11)
     public function test_sistem_menangani_kegagalan_penyimpanan_laporan(): void
     {
         $warga = User::factory()->create([

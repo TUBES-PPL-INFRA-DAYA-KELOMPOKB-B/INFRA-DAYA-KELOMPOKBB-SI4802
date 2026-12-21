@@ -16,6 +16,7 @@ class TC03_08_Test extends DuskTestCase
 {
     use DatabaseMigrations;
 
+    // Berfungsi untuk menguji skenario: sistem menangani kegagalan pengambilan data laporan (PBI-12)
     public function test_sistem_menangani_kegagalan_pengambilan_data_laporan(): void
     {
         $this->browse(function (Browser $browser) {

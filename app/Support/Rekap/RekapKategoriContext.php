@@ -21,37 +21,32 @@ class RekapKategoriContext
 
     public readonly string $retryUrl;
 
-    public function __construct(
-        bool $isPimpinan,
-        string $indexRouteName,
-        string $showRouteName,
-        string $detailShowRouteName,
-        string $resetRoute,
-        string $retryUrl
-    ) {
-        $this->isPimpinan = $isPimpinan;
-        $this->indexRouteName = $indexRouteName;
-        $this->showRouteName = $showRouteName;
-        $this->detailShowRouteName = $detailShowRouteName;
-        $this->resetRoute = $resetRoute;
-        $this->retryUrl = $retryUrl;
+    /**
+     * @param  array{isPimpinan: bool, indexRouteName: string, showRouteName: string, detailShowRouteName: string, resetRoute: string, retryUrl: string}  $config
+     */
+    public function __construct(array $config)
+    {
+        $this->isPimpinan = $config['isPimpinan'];
+        $this->indexRouteName = $config['indexRouteName'];
+        $this->showRouteName = $config['showRouteName'];
+        $this->detailShowRouteName = $config['detailShowRouteName'];
+        $this->resetRoute = $config['resetRoute'];
+        $this->retryUrl = $config['retryUrl'];
     }
 
     public static function fromRequest(Request $request): self
     {
         $isPimpinan = $request->routeIs('pimpinan.*');
         $indexRouteName = $isPimpinan ? 'pimpinan.rekap-kategori.index' : 'admin.rekap-kategori.index';
-        $showRouteName = $isPimpinan ? 'pimpinan.rekap-kategori.show' : 'admin.rekap-kategori.show';
-        $detailShowRouteName = $isPimpinan ? 'pimpinan.rekap.show' : 'admin.rekap.show';
 
-        return new self(
-            $isPimpinan,
-            $indexRouteName,
-            $showRouteName,
-            $detailShowRouteName,
-            route($indexRouteName),
-            $request->fullUrl()
-        );
+        return new self([
+            'isPimpinan' => $isPimpinan,
+            'indexRouteName' => $indexRouteName,
+            'showRouteName' => $isPimpinan ? 'pimpinan.rekap-kategori.show' : 'admin.rekap-kategori.show',
+            'detailShowRouteName' => $isPimpinan ? 'pimpinan.rekap.show' : 'admin.rekap.show',
+            'resetRoute' => route($indexRouteName),
+            'retryUrl' => $request->fullUrl(),
+        ]);
     }
 
     /**
@@ -59,11 +54,8 @@ class RekapKategoriContext
      */
     public function backToSummaryUrl(?array $activePeriod): string
     {
-        if ($activePeriod === null) {
-            return $this->resetRoute;
-        }
-
-        return route($this->indexRouteName, $activePeriod);
+        return $activePeriod === null
+            ? $this->resetRoute
+            : route($this->indexRouteName, $activePeriod);
     }
 }
-

@@ -16,6 +16,7 @@ class TC03_09_Test extends DuskTestCase
 {
     use DatabaseMigrations;
 
+    // Berfungsi untuk menguji skenario: sistem menolak filter kategori tidak valid (PBI-12)
     public function test_sistem_menolak_filter_kategori_tidak_valid(): void
     {
         $nonExistentKategoriId = 999999;

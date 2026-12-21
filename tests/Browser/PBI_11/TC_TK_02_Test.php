@@ -18,6 +18,7 @@ class TC_TK_02_Test extends DuskTestCase
 {
     use DatabaseMigrations;
 
+    // Berfungsi untuk menguji skenario: sistem menampilkan tingkat keparahan default pada dropdown kategori (PBI-11)
     public function test_sistem_menampilkan_tingkat_keparahan_default_pada_dropdown_kategori(): void
     {
         $warga = User::factory()->create([

@@ -9,6 +9,7 @@ class SlaCapaianFilterRequest extends FormRequest
     /**
      * Sesuai PRD Bagian 5 (Hak Akses PBI-31): Admin DSDABM dan Pimpinan.
      */
+    // Berfungsi untuk memastikan hanya Admin atau Pimpinan yang dapat mengakses filter Dashboard SLA (PBI-31 & PBI-32)
     public function authorize(): bool
     {
         return $this->user() !== null
@@ -18,6 +19,7 @@ class SlaCapaianFilterRequest extends FormRequest
     /**
      * @return array<string, mixed>
      */
+    // Berfungsi untuk memvalidasi filter periode SLA, tanggal kustom, pengurutan tabel terlambat, dan nomor halaman (PBI-31 & PBI-32)
     public function rules(): array
     {
         return [
@@ -33,6 +35,7 @@ class SlaCapaianFilterRequest extends FormRequest
     /**
      * @return array<string, string>
      */
+    // Berfungsi untuk menyediakan pesan error validasi berbahasa Indonesia jika filter periode SLA tidak valid (PBI-31)
     public function messages(): array
     {
         return [

@@ -17,6 +17,7 @@ class TC03_07_Test extends DuskTestCase
 {
     use DatabaseMigrations;
 
+    // Berfungsi untuk menguji skenario: sistem menangani kategori tanpa laporan pada peta (PBI-12)
     public function test_sistem_menangani_kategori_tanpa_laporan_pada_peta(): void
     {
         $kategoriKosong = KategoriInfrastruktur::factory()->create([

@@ -17,6 +17,7 @@ class TC03_01_Test extends DuskTestCase
 {
     use DatabaseMigrations;
 
+    // Berfungsi untuk menguji skenario: warga melihat pilihan kategori pada peta (PBI-12)
     public function test_warga_melihat_pilihan_kategori_pada_peta(): void
     {
         $kategori1 = KategoriInfrastruktur::factory()->create([

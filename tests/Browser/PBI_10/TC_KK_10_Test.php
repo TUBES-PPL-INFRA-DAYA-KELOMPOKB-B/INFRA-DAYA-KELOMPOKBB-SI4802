@@ -18,6 +18,7 @@ class TC_KK_10_Test extends DuskTestCase
 {
     use DatabaseMigrations;
 
+    // Berfungsi untuk menguji skenario: sistem menangani kegagalan penyimpanan nama duplikat (PBI-10)
     public function test_sistem_menangani_kegagalan_penyimpanan_nama_duplikat(): void
     {
         $admin = User::factory()->create([

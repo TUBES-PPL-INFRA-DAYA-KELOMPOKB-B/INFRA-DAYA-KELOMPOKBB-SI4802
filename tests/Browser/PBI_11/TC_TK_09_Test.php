@@ -21,6 +21,7 @@ class TC_TK_09_Test extends DuskTestCase
 {
     use DatabaseMigrations;
 
+    // Berfungsi untuk menguji skenario: sistem menampilkan kembali tingkat keparahan pada laporan tersimpan (PBI-11)
     public function test_sistem_menampilkan_kembali_tingkat_keparahan_pada_laporan_tersimpan(): void
     {
         $warga = User::factory()->create([
